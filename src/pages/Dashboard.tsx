@@ -1,0 +1,190 @@
+import { useQuery } from "@tanstack/react-query"
+import { apiService } from "@/services/api"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { TrendingUp, TrendingDown, Users, FileText, Calendar, Eye } from "lucide-react"
+import { ENPSTrendChart } from "@/components/charts/ENPSTrendChart"
+import { DepartmentBreakdown } from "@/components/charts/DepartmentBreakdown"
+import { SurveyStatus } from "@/types"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Link } from "react-router-dom"
+import { format } from "date-fns"
+
+export function Dashboard() {
+  const { data: metrics, isLoading: metricsLoading } = useQuery({
+    queryKey: ["dashboard-metrics"],
+    queryFn: () => apiService.getDashboardMetrics(),
+  })
+
+  const { data: surveys, isLoading: surveysLoading } = useQuery({
+    queryKey: ["surveys"],
+    queryFn: () => apiService.getSurveys(),
+  })
+
+  const isLoading = metricsLoading || surveysLoading
+
+  // Filter active surveys
+  const activeSurveys = surveys?.filter((survey) => survey.status === SurveyStatus.ACTIVE) ?? []
+
+  if (isLoading) {
+    return <div>Loading...</div>
+  }
+
+  const trendColor = metrics?.trend === "up" ? "text-green-600" : "text-red-600"
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+        <p className="text-muted-foreground">
+          Overview of your organization's employee engagement metrics
+        </p>
+      </div>
+
+      {/* Key Metrics */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Current eNPS</CardTitle>
+            <TrendingUp className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{metrics?.currentENPS ?? 0}</div>
+            <div className={`flex items-center text-xs ${trendColor}`}>
+              {metrics?.trend === "up" ? "+" : "-"}
+              {Math.abs((metrics?.currentENPS ?? 0) - (metrics?.previousENPS ?? 0))} from last
+              period
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Response Rate</CardTitle>
+            <Users className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{metrics?.responseRate ?? 0}%</div>
+            <p className="text-xs text-muted-foreground">
+              {metrics?.totalResponses ?? 0} total responses
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Active Surveys</CardTitle>
+            <FileText className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{metrics?.activeSurveys ?? 0}</div>
+            <p className="text-xs text-muted-foreground">Currently running</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">At Risk Employees</CardTitle>
+            <TrendingDown className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{metrics?.atRiskEmployees ?? 0}</div>
+            <p className="text-xs text-muted-foreground">Require attention</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>eNPS Trend</CardTitle>
+            <CardDescription>Employee Net Promoter Score over time</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ENPSTrendChart />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Department Breakdown</CardTitle>
+            <CardDescription>eNPS scores by department</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DepartmentBreakdown data={metrics?.departmentBreakdown ?? []} />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Active Surveys */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Active Surveys</CardTitle>
+          <CardDescription>
+            Currently running surveys for your organization
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {activeSurveys.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <FileText className="mx-auto h-12 w-12 mb-4 opacity-50" />
+              <p>No active surveys at this time</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {activeSurveys.map((survey) => (
+                <Card key={survey.id} className="border-l-4 border-l-green-500">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <CardTitle className="text-lg mb-2">{survey.title}</CardTitle>
+                        {survey.description && (
+                          <CardDescription className="mb-3">{survey.description}</CardDescription>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge className="bg-green-100 text-green-800">
+                            Active
+                          </Badge>
+                          {survey.scheduledAt && !isNaN(new Date(survey.scheduledAt).getTime()) && (
+                            <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                              <Calendar className="w-3 h-3 mr-1" />
+                              {format(new Date(survey.scheduledAt), "MMM d, yyyy")}
+                            </Badge>
+                          )}
+                          {survey.endDate && !isNaN(new Date(survey.endDate).getTime()) && (
+                            <Badge variant="outline" className="bg-gray-50 text-gray-700 border-gray-200">
+                              Ends: {format(new Date(survey.endDate), "MMM d, yyyy")}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex items-center justify-between">
+                      <div className="text-sm text-muted-foreground">
+                        Created: {
+                          survey.createdAt && !isNaN(new Date(survey.createdAt).getTime())
+                            ? format(new Date(survey.createdAt), "MMM d, yyyy")
+                            : "N/A"
+                        }
+                      </div>
+                      <Button variant="outline" size="sm" asChild>
+                        <Link to={`/surveys/${survey.id}/preview`}>
+                          <Eye className="mr-2 h-4 w-4" />
+                          View Survey
+                        </Link>
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
