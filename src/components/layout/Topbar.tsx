@@ -96,7 +96,7 @@ export function Topbar({ onMenuToggle }: TopbarProps) {
             onClick={toggleVortexoCoach}
             aria-label="Vortexo Coach"
           >
-            <Bot className="h-4 w-4 text-purple-600" />
+            <Bot className="h-4 w-4 md:h-5 md:w-5 text-purple-600" />
           </Button>
 
           {/* Help Center */}
@@ -107,7 +107,7 @@ export function Topbar({ onMenuToggle }: TopbarProps) {
             onClick={() => navigate('/help')}
             aria-label="Help Center"
           >
-            <HelpCircle className="h-4 w-4 text-slate-600" />
+            <HelpCircle className="h-4 w-4 md:h-5 md:w-5 text-slate-600" />
           </Button>
 
           {/* Notifications */}

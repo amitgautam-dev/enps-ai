@@ -8,8 +8,8 @@ import { useAuth } from "@/hooks/useAuth";
 export function Settings() {
   const { user } = useAuth();
   
-  // Only show AI Access tab for Admin and HR
-  const showAIAccess = user?.role === 'admin' || user?.role === 'hr';
+  // Only show AI Access tab for Admin, CEO, and HR
+  const showAIAccess = user?.role === 'admin' || user?.role === 'ceo' || user?.role === 'hr';
   const tabCount = showAIAccess ? 3 : 2;
 
   return (

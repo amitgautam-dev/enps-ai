@@ -48,16 +48,57 @@ const upload = multer({
  */
 router.get('/', authenticateToken, extractOrganization, async (req, res) => {
   try {
+    const user = req.user;
+    const userId = user?.id;
+    
+    if (!userId) {
+      return res.status(401).json({ error: 'User authentication required' });
+    }
+
+    // Fetch current user data from database to get latest isDepartmentManager and isTeamManager flags
+    const userResult = await query(
+      `SELECT role, is_department_manager, is_team_manager
+       FROM users
+       WHERE id = $1 AND organization_id = $2`,
+      [userId, req.organizationId]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const userData = userResult.rows[0];
+    const userRole = userData.role;
+    const isDepartmentManager = userData.is_department_manager || false;
+    const isTeamManager = userData.is_team_manager || false;
+
+    // Build WHERE clause based on user role
+    let whereClause = 'WHERE s.organization_id = $1';
+    const params: any[] = [req.organizationId];
+    let paramIndex = 2;
+
+    // CEO, HR, and Admin can see all surveys
+    // Department Manager and Team Manager can only see surveys they created
+    if (userRole !== 'ceo' && userRole !== 'hr' && userRole !== 'admin') {
+      if (isDepartmentManager || isTeamManager) {
+        whereClause += ` AND s.created_by = $${paramIndex}`;
+        params.push(userId);
+        paramIndex++;
+      }
+    }
+
     const result = await query(
-      `SELECT id, organization_id, title, description, enps_question, 
-              status, scheduled_at, end_date, cover_message, cover_media, thank_you_message,
-              recurring_frequency, recurring_start_date, recurring_end_date,
-              target_all_employees, target_departments, target_teams, target_locations,
-              is_anonymous, created_at, updated_at
-       FROM surveys
-       WHERE organization_id = $1
-       ORDER BY created_at DESC`,
-      [req.organizationId]
+      `SELECT s.id, s.organization_id, s.created_by, s.title, s.description, s.enps_question, 
+              s.status, s.scheduled_at, s.end_date, s.cover_message, s.cover_media, s.thank_you_message,
+              s.recurring_frequency, s.recurring_start_date, s.recurring_end_date,
+              s.target_all_employees, s.target_departments, s.target_teams, s.target_locations,
+              s.is_anonymous, s.created_at, s.updated_at,
+              u.name as created_by_name, u.email as created_by_email
+       FROM surveys s
+       LEFT JOIN users u ON s.created_by = u.id
+       ${whereClause}
+       ORDER BY s.created_at DESC`,
+      params
     );
 
     // Get sections and questions for each survey
@@ -112,6 +153,9 @@ router.get('/', authenticateToken, extractOrganization, async (req, res) => {
           targetTeams: survey.target_teams || [],
           targetLocations: survey.target_locations || [],
           isAnonymous: survey.is_anonymous,
+          createdBy: survey.created_by,
+          createdByName: survey.created_by_name,
+          createdByEmail: survey.created_by_email,
           sections: sections.length > 0 ? sections : undefined,
           customQuestions: legacyQuestionsResult.rows.length > 0 ? legacyQuestionsResult.rows : undefined,
         };
@@ -249,13 +293,15 @@ router.get('/:id', authenticateToken, extractOrganization, async (req, res) => {
     const { id } = req.params;
 
     const result = await query(
-      `SELECT id, organization_id, title, description, enps_question, 
-              status, scheduled_at, end_date, cover_message, cover_media, thank_you_message,
-              recurring_frequency, recurring_start_date, recurring_end_date,
-              target_all_employees, is_anonymous,
-              created_at, updated_at
-       FROM surveys
-       WHERE id = $1 AND organization_id = $2`,
+      `SELECT s.id, s.organization_id, s.created_by, s.title, s.description, s.enps_question, 
+              s.status, s.scheduled_at, s.end_date, s.cover_message, s.cover_media, s.thank_you_message,
+              s.recurring_frequency, s.recurring_start_date, s.recurring_end_date,
+              s.target_all_employees, s.target_departments, s.target_teams, s.target_locations, s.is_anonymous,
+              s.created_at, s.updated_at,
+              u.name as created_by_name, u.email as created_by_email
+       FROM surveys s
+       LEFT JOIN users u ON s.created_by = u.id
+       WHERE s.id = $1 AND s.organization_id = $2`,
       [id, req.organizationId]
     );
 
@@ -305,6 +351,13 @@ router.get('/:id', authenticateToken, extractOrganization, async (req, res) => {
       scheduledAt: survey.scheduled_at,
       endDate: survey.end_date,
       isAnonymous: survey.is_anonymous,
+      targetAllEmployees: survey.target_all_employees,
+      targetDepartments: survey.target_departments || [],
+      targetTeams: survey.target_teams || [],
+      targetLocations: survey.target_locations || [],
+      createdBy: survey.created_by,
+      createdByName: survey.created_by_name,
+      createdByEmail: survey.created_by_email,
       sections: sections.map((s: any) => ({
         ...s,
         enpsQuestion: s.enps_question,
@@ -340,22 +393,44 @@ router.post('/', authenticateToken, extractOrganization, async (req, res) => {
       isAnonymous,
     } = req.body;
 
+    // Debug logging
+    console.log('=== CREATE SURVEY DEBUG ===');
+    console.log('Request body keys:', Object.keys(req.body));
+    console.log('targetAudience:', JSON.stringify(targetAudience, null, 2));
+    console.log('req.body.targetAllEmployees:', req.body.targetAllEmployees);
+    console.log('req.body.targetDepartments:', req.body.targetDepartments);
+    console.log('req.body.targetTeams:', req.body.targetTeams);
+    console.log('req.body.targetLocations:', req.body.targetLocations);
+
     if (!title || !enpsQuestion) {
       return res.status(400).json({ error: 'Title and eNPS question are required' });
     }
 
     const surveyId = uuidv4();
 
+    // Extract target audience information
+    const targetAllEmployees = targetAudience?.allEmployees || req.body.targetAllEmployees || false;
+    const targetDepartments = targetAudience?.departments || req.body.targetDepartments || [];
+    const targetTeams = targetAudience?.teams || req.body.targetTeams || [];
+    const targetLocations = targetAudience?.locations || req.body.targetLocations || [];
+
+    console.log('Extracted values:');
+    console.log('  targetAllEmployees:', targetAllEmployees);
+    console.log('  targetDepartments:', targetDepartments, '(type:', typeof targetDepartments, ', isArray:', Array.isArray(targetDepartments), ')');
+    console.log('  targetTeams:', targetTeams, '(type:', typeof targetTeams, ', isArray:', Array.isArray(targetTeams), ')');
+    console.log('  targetLocations:', targetLocations, '(type:', typeof targetLocations, ', isArray:', Array.isArray(targetLocations), ')');
+
     // Create survey
     await query(
-      `INSERT INTO surveys (id, organization_id, title, description, enps_question, 
+      `INSERT INTO surveys (id, organization_id, created_by, title, description, enps_question, 
                            status, scheduled_at, end_date, cover_message, cover_media, thank_you_message,
                            recurring_frequency, recurring_start_date, recurring_end_date, 
-                           target_all_employees, is_anonymous)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+                           target_all_employees, target_departments, target_teams, target_locations, is_anonymous)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
       [
         surveyId,
         req.organizationId,
+        req.user?.id || null,
         title,
         description || null,
         enpsQuestion,
@@ -368,10 +443,19 @@ router.post('/', authenticateToken, extractOrganization, async (req, res) => {
         recurring?.frequency || null,
         recurring?.startDate || null,
         recurring?.endDate || null,
-        targetAudience?.allEmployees || false,
+        targetAllEmployees,
+        Array.isArray(targetDepartments) && targetDepartments.length > 0 ? targetDepartments : null,
+        Array.isArray(targetTeams) && targetTeams.length > 0 ? targetTeams : null,
+        Array.isArray(targetLocations) && targetLocations.length > 0 ? targetLocations : null,
         isAnonymous !== undefined ? isAnonymous : true,
       ]
     );
+
+    console.log('Values being inserted:');
+    console.log('  target_all_employees:', targetAllEmployees);
+    console.log('  target_departments:', Array.isArray(targetDepartments) && targetDepartments.length > 0 ? targetDepartments : null);
+    console.log('  target_teams:', Array.isArray(targetTeams) && targetTeams.length > 0 ? targetTeams : null);
+    console.log('  target_locations:', Array.isArray(targetLocations) && targetLocations.length > 0 ? targetLocations : null);
 
     // Create sections if provided
     if (sections && Array.isArray(sections) && sections.length > 0) {
@@ -467,6 +551,13 @@ router.post('/', authenticateToken, extractOrganization, async (req, res) => {
       [surveyId]
     );
 
+    console.log('Survey saved to database:');
+    console.log('  target_all_employees:', surveyResult.rows[0]?.target_all_employees);
+    console.log('  target_departments:', surveyResult.rows[0]?.target_departments);
+    console.log('  target_teams:', surveyResult.rows[0]?.target_teams);
+    console.log('  target_locations:', surveyResult.rows[0]?.target_locations);
+    console.log('=== END CREATE SURVEY DEBUG ===');
+
     // Get sections
     const sectionsResult = await query(
       'SELECT id, title, description, enps_question, order_index FROM survey_sections WHERE survey_id = $1 ORDER BY order_index ASC',
@@ -506,14 +597,53 @@ router.patch('/:id', authenticateToken, extractOrganization, async (req, res) =>
     const updates = req.body;
     const { sections } = updates;
 
+    // Debug logging
+    console.log('=== UPDATE SURVEY DEBUG ===');
+    console.log('Survey ID:', id);
+    console.log('Request body keys:', Object.keys(updates));
+    console.log('updates.targetAudience:', JSON.stringify(updates.targetAudience, null, 2));
+    console.log('updates.targetAllEmployees:', updates.targetAllEmployees);
+    console.log('updates.targetDepartments:', updates.targetDepartments);
+    console.log('updates.targetTeams:', updates.targetTeams);
+    console.log('updates.targetLocations:', updates.targetLocations);
+
     // Check if survey exists and belongs to organization
     const checkResult = await query(
-      'SELECT id FROM surveys WHERE id = $1 AND organization_id = $2',
+      'SELECT id, created_by FROM surveys WHERE id = $1 AND organization_id = $2',
       [id, req.organizationId]
     );
 
     if (checkResult.rows.length === 0) {
       return res.status(404).json({ error: 'Survey not found' });
+    }
+
+    const survey = checkResult.rows[0];
+    const userId = req.user?.id;
+    const userRole = req.user?.role;
+    const isAdminOrCEOOrHR = userRole === 'admin' || userRole === 'ceo' || userRole === 'hr';
+
+    // Check if this is only a status change (excluding sections)
+    const updateKeys = Object.keys(updates).filter(key => key !== 'sections');
+    const isOnlyStatusChange = updateKeys.length === 1 && updates.status !== undefined;
+    const isPauseOrStop = isOnlyStatusChange && (updates.status === 'paused' || updates.status === 'stopped');
+    const isStart = isOnlyStatusChange && (updates.status === 'active');
+
+    // Check permissions:
+    // - CEO/Admin/HR can pause/stop any survey (if only status is being changed)
+    // - All users (including CEO/Admin/HR) can only start surveys they created
+    // - CEO/Admin/HR can only edit other fields of surveys they created
+    // - Others can only edit/delete their own surveys
+    if (survey.created_by !== userId) {
+      if (isPauseOrStop && isAdminOrCEOOrHR) {
+        // Allow CEO/Admin/HR to pause/stop any survey (only status change)
+        console.log('Allowing CEO/Admin/HR to pause/stop survey they did not create');
+      } else if (isStart) {
+        // No one can start a survey they didn't create (including CEO/Admin/HR)
+        return res.status(403).json({ error: 'You can only start surveys you created' });
+      } else {
+        // Even if user is CEO/Admin/HR, they can't edit other fields of someone else's survey
+        return res.status(403).json({ error: 'You can only edit surveys you created' });
+      }
     }
 
     // Build update query dynamically
@@ -528,6 +658,19 @@ router.patch('/:id', authenticateToken, extractOrganization, async (req, res) =>
       'target_all_employees', 'is_anonymous'
     ];
 
+    // Handle target audience fields separately (they come as camelCase from frontend)
+    const targetAudience = updates.targetAudience || {};
+    const targetAllEmployees = targetAudience.allEmployees !== undefined ? targetAudience.allEmployees : (updates.targetAllEmployees !== undefined ? updates.targetAllEmployees : undefined);
+    const targetDepartments = targetAudience.departments !== undefined ? targetAudience.departments : (updates.targetDepartments !== undefined ? updates.targetDepartments : undefined);
+    const targetTeams = targetAudience.teams !== undefined ? targetAudience.teams : (updates.targetTeams !== undefined ? updates.targetTeams : undefined);
+    const targetLocations = targetAudience.locations !== undefined ? targetAudience.locations : (updates.targetLocations !== undefined ? updates.targetLocations : undefined);
+
+    console.log('Extracted target audience values:');
+    console.log('  targetAllEmployees:', targetAllEmployees, '(undefined?', targetAllEmployees === undefined, ')');
+    console.log('  targetDepartments:', targetDepartments, '(undefined?', targetDepartments === undefined, ', type:', typeof targetDepartments, ', isArray:', Array.isArray(targetDepartments), ')');
+    console.log('  targetTeams:', targetTeams, '(undefined?', targetTeams === undefined, ', type:', typeof targetTeams, ', isArray:', Array.isArray(targetTeams), ')');
+    console.log('  targetLocations:', targetLocations, '(undefined?', targetLocations === undefined, ', type:', typeof targetLocations, ', isArray:', Array.isArray(targetLocations), ')');
+
     for (const field of allowedFields) {
       if (updates[field] !== undefined) {
         updateFields.push(`${field} = $${paramIndex}`);
@@ -540,6 +683,38 @@ router.patch('/:id', authenticateToken, extractOrganization, async (req, res) =>
         paramIndex++;
       }
     }
+
+    // Handle target audience fields
+    if (targetAllEmployees !== undefined) {
+      console.log('Adding target_all_employees to update:', targetAllEmployees);
+      updateFields.push(`target_all_employees = $${paramIndex}`);
+      updateValues.push(targetAllEmployees);
+      paramIndex++;
+    }
+    if (targetDepartments !== undefined) {
+      const deptValue = Array.isArray(targetDepartments) && targetDepartments.length > 0 ? targetDepartments : null;
+      console.log('Adding target_departments to update:', deptValue);
+      updateFields.push(`target_departments = $${paramIndex}`);
+      updateValues.push(deptValue);
+      paramIndex++;
+    }
+    if (targetTeams !== undefined) {
+      const teamsValue = Array.isArray(targetTeams) && targetTeams.length > 0 ? targetTeams : null;
+      console.log('Adding target_teams to update:', teamsValue);
+      updateFields.push(`target_teams = $${paramIndex}`);
+      updateValues.push(teamsValue);
+      paramIndex++;
+    }
+    if (targetLocations !== undefined) {
+      const locValue = Array.isArray(targetLocations) && targetLocations.length > 0 ? targetLocations : null;
+      console.log('Adding target_locations to update:', locValue);
+      updateFields.push(`target_locations = $${paramIndex}`);
+      updateValues.push(locValue);
+      paramIndex++;
+    }
+
+    console.log('Update fields:', updateFields);
+    console.log('Update values:', updateValues);
 
     // Update survey fields if any
     if (updateFields.length > 0) {
@@ -623,13 +798,20 @@ router.patch('/:id', authenticateToken, extractOrganization, async (req, res) =>
       `SELECT id, organization_id, title, description, enps_question, 
               status, scheduled_at, end_date, cover_message, thank_you_message,
               recurring_frequency, recurring_start_date, recurring_end_date,
-              target_all_employees, is_anonymous,
+              target_all_employees, target_departments, target_teams, target_locations, is_anonymous,
               created_at, updated_at
        FROM surveys WHERE id = $1`,
       [id]
     );
 
-    const survey = result.rows[0];
+    const updatedSurvey = result.rows[0];
+
+    console.log('Survey after update:');
+    console.log('  target_all_employees:', updatedSurvey.target_all_employees);
+    console.log('  target_departments:', updatedSurvey.target_departments);
+    console.log('  target_teams:', updatedSurvey.target_teams);
+    console.log('  target_locations:', updatedSurvey.target_locations);
+    console.log('=== END UPDATE SURVEY DEBUG ===');
 
     // Get sections
     const sectionsResult = await query(
@@ -658,13 +840,17 @@ router.patch('/:id', authenticateToken, extractOrganization, async (req, res) =>
     );
 
     res.json({
-      ...survey,
-      enpsQuestion: survey.enps_question,
-      coverMessage: survey.cover_message,
-      thankYouMessage: survey.thank_you_message,
-      scheduledAt: survey.scheduled_at,
-      endDate: survey.end_date,
-      isAnonymous: survey.is_anonymous,
+      ...updatedSurvey,
+      enpsQuestion: updatedSurvey.enps_question,
+      coverMessage: updatedSurvey.cover_message,
+      thankYouMessage: updatedSurvey.thank_you_message,
+      scheduledAt: updatedSurvey.scheduled_at,
+      endDate: updatedSurvey.end_date,
+      isAnonymous: updatedSurvey.is_anonymous,
+      targetAllEmployees: updatedSurvey.target_all_employees,
+      targetDepartments: updatedSurvey.target_departments || [],
+      targetTeams: updatedSurvey.target_teams || [],
+      targetLocations: updatedSurvey.target_locations || [],
       sections: sectionsWithQuestions,
     });
   } catch (error) {
@@ -716,14 +902,15 @@ router.post('/:id/clone', authenticateToken, extractOrganization, async (req, re
 
     // Create the cloned survey (as draft, no schedule)
     await query(
-      `INSERT INTO surveys (id, organization_id, title, description, enps_question, 
+      `INSERT INTO surveys (id, organization_id, created_by, title, description, enps_question, 
                            status, scheduled_at, end_date, cover_message, thank_you_message,
                            recurring_frequency, recurring_start_date, recurring_end_date, 
                            target_all_employees, is_anonymous)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
       [
         newSurveyId,
         req.organizationId,
+        req.user?.id || null,
         newTitle.trim(),
         originalSurvey.description,
         originalSurvey.enps_question,
@@ -844,15 +1031,31 @@ router.post('/:id/clone', authenticateToken, extractOrganization, async (req, re
 router.delete('/:id', authenticateToken, extractOrganization, async (req, res) => {
   try {
     const { id } = req.params;
+    const userId = req.user?.id;
+
+    // Check if survey exists and belongs to organization
+    const checkResult = await query(
+      'SELECT id, created_by FROM surveys WHERE id = $1 AND organization_id = $2',
+      [id, req.organizationId]
+    );
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Survey not found' });
+    }
+
+    const survey = checkResult.rows[0];
+
+    // Check permissions: CEO/Admin/HR can only delete surveys they created
+    // Others can only delete their own surveys
+    if (survey.created_by !== userId) {
+      // Even if user is CEO/Admin/HR, they can't delete someone else's survey
+      return res.status(403).json({ error: 'You can only delete surveys you created' });
+    }
 
     const result = await query(
       'DELETE FROM surveys WHERE id = $1 AND organization_id = $2 RETURNING id',
       [id, req.organizationId]
     );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Survey not found' });
-    }
 
     res.json({ message: 'Survey deleted successfully' });
   } catch (error) {
@@ -868,15 +1071,51 @@ router.delete('/:id', authenticateToken, extractOrganization, async (req, res) =
 router.get('/:id/responses/stats', authenticateToken, extractOrganization, async (req, res) => {
   try {
     const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ error: 'User authentication required' });
+    }
+
+    // Fetch current user data from database to get latest role and manager flags
+    const userResult = await query(
+      `SELECT role, is_department_manager, is_team_manager
+       FROM users
+       WHERE id = $1 AND organization_id = $2`,
+      [userId, req.organizationId]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const userData = userResult.rows[0];
+    const userRole = userData.role;
+    const isDepartmentManager = userData.is_department_manager || false;
+    const isTeamManager = userData.is_team_manager || false;
 
     // Verify survey belongs to organization
     const surveyCheck = await query(
-      'SELECT id FROM surveys WHERE id = $1 AND organization_id = $2',
+      'SELECT id, created_by FROM surveys WHERE id = $1 AND organization_id = $2',
       [id, req.organizationId]
     );
 
     if (surveyCheck.rows.length === 0) {
       return res.status(404).json({ error: 'Survey not found' });
+    }
+
+    const survey = surveyCheck.rows[0];
+
+    // Check permissions: CEO, HR, Admin can see all, Department/Team Managers can only see their own
+    const canAccess = 
+      userRole === 'ceo' || 
+      userRole === 'hr' || 
+      userRole === 'admin' ||
+      (isDepartmentManager && survey.created_by === userId) ||
+      (isTeamManager && survey.created_by === userId);
+
+    if (!canAccess) {
+      return res.status(403).json({ error: 'You do not have permission to view responses for this survey' });
     }
 
     const statsResult = await query(
@@ -902,15 +1141,51 @@ router.get('/:id/responses/stats', authenticateToken, extractOrganization, async
 router.get('/:id/responses', authenticateToken, extractOrganization, async (req, res) => {
   try {
     const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ error: 'User authentication required' });
+    }
+
+    // Fetch current user data from database to get latest role and manager flags
+    const userResult = await query(
+      `SELECT role, is_department_manager, is_team_manager
+       FROM users
+       WHERE id = $1 AND organization_id = $2`,
+      [userId, req.organizationId]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const userData = userResult.rows[0];
+    const userRole = userData.role;
+    const isDepartmentManager = userData.is_department_manager || false;
+    const isTeamManager = userData.is_team_manager || false;
 
     // Verify survey belongs to organization
     const surveyCheck = await query(
-      'SELECT id FROM surveys WHERE id = $1 AND organization_id = $2',
+      'SELECT id, created_by FROM surveys WHERE id = $1 AND organization_id = $2',
       [id, req.organizationId]
     );
 
     if (surveyCheck.rows.length === 0) {
       return res.status(404).json({ error: 'Survey not found' });
+    }
+
+    const survey = surveyCheck.rows[0];
+
+    // Check permissions: CEO, HR, Admin can see all, Department/Team Managers can only see their own
+    const canAccess = 
+      userRole === 'ceo' || 
+      userRole === 'hr' || 
+      userRole === 'admin' ||
+      (isDepartmentManager && survey.created_by === userId) ||
+      (isTeamManager && survey.created_by === userId);
+
+    if (!canAccess) {
+      return res.status(403).json({ error: 'You do not have permission to view responses for this survey' });
     }
 
     const result = await query(
@@ -1007,6 +1282,87 @@ router.get('/:id/responses/draft', authenticateToken, extractOrganization, async
     });
   } catch (error) {
     console.error('Get draft response error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/surveys/:id/responses/my
+ * Get current user's own response for a survey (only for non-anonymous surveys)
+ */
+router.get('/:id/responses/my', authenticateToken, extractOrganization, async (req, res) => {
+  try {
+    const { id: surveyId } = req.params;
+    const userId = (req as any).user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ error: 'User authentication required' });
+    }
+
+    // Verify survey exists and belongs to organization
+    const surveyCheck = await query(
+      'SELECT id, organization_id, is_anonymous FROM surveys WHERE id = $1 AND organization_id = $2',
+      [surveyId, req.organizationId]
+    );
+
+    if (surveyCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Survey not found' });
+    }
+
+    const survey = surveyCheck.rows[0];
+
+    // Only allow viewing own response for non-anonymous surveys
+    if (survey.is_anonymous !== false) {
+      return res.status(403).json({ error: 'Cannot view responses for anonymous surveys' });
+    }
+
+    // Get user's submitted response
+    const responseResult = await query(
+      `SELECT sr.id, sr.survey_id, sr.user_id, sr.enps_score, sr.is_anonymous,
+              sr.submitted_at, sr.department_id, sr.team_id, sr.location_id, sr.tenure_months
+       FROM survey_responses sr
+       WHERE sr.survey_id = $1 AND sr.user_id = $2 AND sr.status = 'submitted'
+       ORDER BY sr.submitted_at DESC
+       LIMIT 1`,
+      [surveyId, userId]
+    );
+
+    if (responseResult.rows.length === 0) {
+      return res.status(404).json({ error: 'No response found' });
+    }
+
+    const response = responseResult.rows[0];
+    const responseId = response.id;
+
+    // Get answers
+    const answersResult = await query(
+      `SELECT sra.question_id, sra.answer_text, sra.answer_number,
+              cq.question, cq.type, cq.options, cq.order_index, cq.section_id,
+              ss.title as section_title, ss.order_index as section_order_index
+       FROM survey_response_answers sra
+       LEFT JOIN custom_questions cq ON sra.question_id = cq.id
+       LEFT JOIN survey_sections ss ON cq.section_id = ss.id
+       WHERE sra.response_id = $1
+       ORDER BY COALESCE(ss.order_index, 999), COALESCE(cq.order_index, 999), sra.created_at ASC`,
+      [responseId]
+    );
+
+    res.json({
+      ...response,
+      answers: answersResult.rows.map(a => ({
+        questionId: a.question_id,
+        question: a.question,
+        type: a.type,
+        options: a.options,
+        answerText: a.answer_text,
+        answerNumber: a.answer_number,
+        sectionId: a.section_id,
+        sectionTitle: a.section_title,
+        orderIndex: a.order_index,
+      })),
+    });
+  } catch (error) {
+    console.error('Get my response error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

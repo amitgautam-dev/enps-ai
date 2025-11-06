@@ -8,7 +8,8 @@ import type {
   Insight,
   OrganizationUser,
   OrganizationDepartment,
-  OrganizationTeam
+  OrganizationTeam,
+  OrganizationLocation
 } from "@/types"
 
 import {
@@ -21,6 +22,7 @@ import {
   mockOrganizationUsers,
   mockOrganizationDepartments,
   mockOrganizationTeams,
+  mockOrganizationLocations,
 } from "./mockData"
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api"
@@ -46,7 +48,31 @@ class ApiService {
     })
 
     if (!response.ok) {
-      throw new Error(`API Error: ${response.statusText}`)
+      // Try to extract user-friendly error message from response
+      let errorMessage = 'An error occurred. Please try again.';
+      try {
+        const responseText = await response.text();
+        if (responseText) {
+          const errorData = JSON.parse(responseText);
+          if (errorData.error) {
+            errorMessage = errorData.error;
+          } else if (errorData.message) {
+            errorMessage = errorData.message;
+          }
+        }
+      } catch {
+        // If response is not JSON or empty, use status-based messages
+        if (response.status === 401) {
+          errorMessage = 'Invalid email or password';
+        } else if (response.status === 403) {
+          errorMessage = 'You do not have permission to perform this action';
+        } else if (response.status === 404) {
+          errorMessage = 'The requested resource was not found';
+        } else if (response.status === 500) {
+          errorMessage = 'A server error occurred. Please try again later';
+        }
+      }
+      throw new Error(errorMessage);
     }
 
     return response.json()
@@ -306,6 +332,32 @@ class ApiService {
     return this.request(`/surveys/${surveyId}/responses/draft`)
   }
 
+  async getMyResponse(surveyId: string): Promise<{
+    id: string
+    surveyId: string
+    userId: string
+    enpsScore?: number
+    submittedAt: string
+    answers: Array<{
+      questionId: string
+      question?: string
+      type?: string
+      options?: string[]
+      answerText?: string
+      answerNumber?: number
+      sectionId?: string
+      sectionTitle?: string
+      orderIndex?: number
+    }>
+  }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      throw new Error("No response found")
+    }
+    
+    return this.request(`/surveys/${surveyId}/responses/my`)
+  }
+
   async saveDraftResponse(surveyId: string, data: {
     enpsScore?: number
     answers?: Array<{
@@ -411,6 +463,88 @@ class ApiService {
     return this.request(`/analytics/enps-trend?months=${months}`)
   }
 
+  // Sentiment Analysis
+  async getSentimentAnalysis(): Promise<{
+    positive: number
+    neutral: number
+    negative: number
+    total: number
+    averageScore: number
+    trend: number
+    themes: string[]
+  }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return {
+        positive: 142,
+        neutral: 65,
+        negative: 27,
+        total: 234,
+        averageScore: 0.62,
+        trend: 0.05,
+        themes: ['Work-life balance', 'Career growth', 'Team collaboration', 'Communication'],
+      }
+    }
+    return this.request("/analytics/sentiment-analysis")
+  }
+
+  // Predictive Analytics
+  async getPredictiveAnalytics(): Promise<{
+    atRisk: number
+    retentionRate: number
+    growth: number
+    predictions: Array<{
+      type: string
+      department: string
+      riskLevel: string
+      probability: number
+      employeesAtRisk: number
+      trend: string
+    }>
+    insights: string[]
+  }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return {
+        atRisk: 16,
+        retentionRate: 84,
+        growth: 5,
+        predictions: [
+          {
+            type: 'attrition_risk',
+            department: 'Engineering',
+            riskLevel: 'Medium',
+            probability: 35,
+            employeesAtRisk: 5,
+            trend: 'increasing',
+          },
+          {
+            type: 'engagement_drop',
+            department: 'Sales',
+            riskLevel: 'Low',
+            probability: 22,
+            employeesAtRisk: 3,
+            trend: 'stable',
+          },
+          {
+            type: 'culture_issue',
+            department: 'Support',
+            riskLevel: 'High',
+            probability: 58,
+            employeesAtRisk: 8,
+            trend: 'increasing',
+          },
+        ],
+        insights: [
+          'Support team shows increasing risk indicators',
+          'Engineering retention forecast is positive',
+          'Sales engagement stabilizing after Q4 initiatives',
+        ],
+      }
+    }
+    return this.request("/analytics/predictive-analytics")
+  }
+
   // AI Insights
   async getAITokenUsage(): Promise<{
     total_requests: number;
@@ -472,6 +606,47 @@ class ApiService {
     return this.request(`/insights/${id}`)
   }
 
+  // AI Access Check
+  async checkAIAccess(serviceId: string): Promise<{ hasAccess: boolean }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      // Mock: return true for testing
+      return { hasAccess: true }
+    }
+    return this.request(`/insights/ai-access-check/${serviceId}`)
+  }
+
+  // Generate Insights
+  async generateAIInsights(): Promise<{ success: boolean; message: string; count?: number }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      return { success: true, message: 'AI insights generated successfully', count: 3 }
+    }
+    return this.request("/insights/generate/ai-insights", {
+      method: "POST",
+    })
+  }
+
+  async generateSentimentAnalysis(): Promise<{ success: boolean; message: string }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      return { success: true, message: 'Sentiment analysis will be performed on new survey responses' }
+    }
+    return this.request("/insights/generate/sentiment-analysis", {
+      method: "POST",
+    })
+  }
+
+  async generatePredictiveAnalytics(): Promise<{ success: boolean; message: string }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      return { success: true, message: 'Predictive analytics generation triggered' }
+    }
+    return this.request("/insights/generate/predictive-analytics", {
+      method: "POST",
+    })
+  }
+
   // Organization Users
   async getOrganizationUsers(): Promise<OrganizationUser[]> {
     if (USE_MOCK_DATA) {
@@ -482,6 +657,162 @@ class ApiService {
     return this.request("/organization/users")
   }
 
+  async createUser(data: {
+    name: string
+    email: string
+    password: string
+    role: string
+    departmentId?: string
+    teamId?: string
+    locationId?: string
+    isDepartmentManager?: boolean
+    isTeamManager?: boolean
+  }): Promise<OrganizationUser> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const newUser: OrganizationUser = {
+        id: `user-${Date.now()}`,
+        name: data.name,
+        email: data.email,
+        role: data.role as any,
+        departmentId: data.departmentId,
+        teamId: data.teamId,
+        locationId: data.locationId,
+        isDepartmentManager: data.isDepartmentManager,
+        isTeamManager: data.isTeamManager,
+        createdAt: new Date().toISOString(),
+      }
+      return newUser
+    }
+    
+    return this.request("/organization/users", {
+      method: "POST",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateUser(id: string, data: {
+    name?: string
+    email?: string
+    password?: string
+    role?: string
+    departmentId?: string | null
+    teamId?: string | null
+    locationId?: string | null
+    isDepartmentManager?: boolean
+    isTeamManager?: boolean
+    status?: string
+  }): Promise<OrganizationUser> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const updated: OrganizationUser = {
+        id,
+        name: data.name || '',
+        email: data.email || '',
+        role: (data.role as any) || 'employee',
+        departmentId: data.departmentId,
+        teamId: data.teamId,
+        locationId: data.locationId,
+        isDepartmentManager: data.isDepartmentManager,
+        isTeamManager: data.isTeamManager,
+        createdAt: new Date().toISOString(),
+      }
+      return updated
+    }
+    
+    return this.request(`/organization/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async inviteUsers(invitations: Array<{
+    email: string
+    name?: string
+    role: string
+    departmentId?: string
+    teamId?: string
+    locationId?: string
+    isDepartmentManager?: boolean
+    isTeamManager?: boolean
+  }>): Promise<{
+    success: number
+    failed: number
+    invitations: any[]
+    errors?: Array<{ email: string; error: string }>
+  }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      return {
+        success: invitations.length,
+        failed: 0,
+        invitations: invitations.map((inv, i) => ({
+          id: `inv-${Date.now()}-${i}`,
+          email: inv.email,
+          name: inv.name,
+          role: inv.role,
+          status: 'pending',
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        })),
+      }
+    }
+    
+    return this.request("/organization/users/invite", {
+      method: "POST",
+      body: JSON.stringify({ invitations }),
+    })
+  }
+
+  async getInvitations(params?: {
+    status?: string
+    limit?: number
+    offset?: number
+  }): Promise<{
+    invitations: any[]
+    total: number
+    limit: number
+    offset: number
+  }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return {
+        invitations: [],
+        total: 0,
+        limit: params?.limit || 50,
+        offset: params?.offset || 0,
+      }
+    }
+    
+    const queryParams = new URLSearchParams()
+    if (params?.status) queryParams.append('status', params.status)
+    if (params?.limit) queryParams.append('limit', params.limit.toString())
+    if (params?.offset) queryParams.append('offset', params.offset.toString())
+    
+    return this.request(`/organization/users/invitations?${queryParams.toString()}`)
+  }
+
+  async resendInvitation(id: string): Promise<any> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return { message: 'Invitation resent successfully' }
+    }
+    
+    return this.request(`/organization/users/invitations/${id}/resend`, {
+      method: "POST",
+    })
+  }
+
+  async cancelInvitation(id: string): Promise<any> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return { message: 'Invitation cancelled successfully' }
+    }
+    
+    return this.request(`/organization/users/invitations/${id}`, {
+      method: "DELETE",
+    })
+  }
+
   // Organization Departments
   async getOrganizationDepartments(): Promise<OrganizationDepartment[]> {
     if (USE_MOCK_DATA) {
@@ -490,6 +821,54 @@ class ApiService {
     }
     
     return this.request("/organization/departments")
+  }
+
+  async createDepartment(data: {
+    name: string
+    description?: string
+    managerId?: string
+  }): Promise<OrganizationDepartment> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const newDept: OrganizationDepartment = {
+        id: `dept-${Date.now()}`,
+        name: data.name,
+        description: data.description,
+        managerId: data.managerId,
+        totalUsers: 0,
+        createdAt: new Date().toISOString(),
+      }
+      return newDept
+    }
+    
+    return this.request("/organization/departments", {
+      method: "POST",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateDepartment(id: string, data: {
+    name?: string
+    description?: string
+    managerId?: string | null
+  }): Promise<OrganizationDepartment> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const updated: OrganizationDepartment = {
+        id,
+        name: data.name || '',
+        description: data.description,
+        managerId: data.managerId || undefined,
+        totalUsers: 0,
+        createdAt: new Date().toISOString(),
+      }
+      return updated
+    }
+    
+    return this.request(`/organization/departments/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    })
   }
 
   // AI Access Permissions
@@ -521,6 +900,128 @@ class ApiService {
     }
     
     return this.request("/organization/teams")
+  }
+
+  async createTeam(data: {
+    name: string
+    description?: string
+    departmentId?: string
+    managerId?: string
+  }): Promise<OrganizationTeam> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const newTeam: OrganizationTeam = {
+        id: `team-${Date.now()}`,
+        name: data.name,
+        description: data.description,
+        departmentId: data.departmentId,
+        managerId: data.managerId,
+        totalUsers: 0,
+        createdAt: new Date().toISOString(),
+      }
+      return newTeam
+    }
+    
+    return this.request("/organization/teams", {
+      method: "POST",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateTeam(id: string, data: {
+    name?: string
+    description?: string
+    departmentId?: string | null
+    managerId?: string | null
+  }): Promise<OrganizationTeam> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const updated: OrganizationTeam = {
+        id,
+        name: data.name || '',
+        description: data.description,
+        departmentId: data.departmentId || undefined,
+        managerId: data.managerId || undefined,
+        totalUsers: 0,
+        createdAt: new Date().toISOString(),
+      }
+      return updated
+    }
+    
+    return this.request(`/organization/teams/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    })
+  }
+
+  // Organization Locations
+  async getOrganizationLocations(): Promise<OrganizationLocation[]> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return mockOrganizationLocations
+    }
+    
+    return this.request("/organization/locations")
+  }
+
+  async createLocation(data: {
+    name: string
+    address?: string
+    city?: string
+    state?: string
+    country?: string
+    postalCode?: string
+  }): Promise<OrganizationLocation> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const newLocation: OrganizationLocation = {
+        id: `loc-${Date.now()}`,
+        name: data.name,
+        address: data.address,
+        city: data.city,
+        state: data.state,
+        country: data.country || 'USA',
+        postalCode: data.postalCode,
+        totalUsers: 0,
+        createdAt: new Date().toISOString(),
+      }
+      return newLocation
+    }
+    
+    return this.request("/organization/locations", {
+      method: "POST",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateLocation(id: string, data: {
+    name?: string
+    address?: string
+    city?: string
+    state?: string
+    country?: string
+    postalCode?: string
+  }): Promise<OrganizationLocation> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const updated: OrganizationLocation = {
+        id,
+        name: data.name || '',
+        address: data.address,
+        city: data.city,
+        state: data.state,
+        country: data.country || 'USA',
+        postalCode: data.postalCode,
+        totalUsers: 0,
+        createdAt: new Date().toISOString(),
+      }
+      return updated
+    }
+    
+    return this.request(`/organization/locations/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    })
   }
 }
 

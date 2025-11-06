@@ -38,6 +38,8 @@ router.post('/login', async (req, res) => {
         teamId: userResult?.teamId,
         location: userResult?.location,
         locationId: userResult?.locationId,
+        isDepartmentManager: userResult?.isDepartmentManager || false,
+        isTeamManager: userResult?.isTeamManager || false,
       },
       token,
     });
@@ -74,6 +76,8 @@ router.get('/me', authenticateToken, async (req, res) => {
       teamId: user.teamId,
       location: user.location,
       locationId: user.locationId,
+      isDepartmentManager: user.isDepartmentManager || false,
+      isTeamManager: user.isTeamManager || false,
     });
   } catch (error) {
     console.error('Get user error:', error);

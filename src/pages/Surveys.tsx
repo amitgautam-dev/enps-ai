@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, useMemo } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiService } from "@/services/api"
 import { SurveyStatus, UserRole } from "@/types"
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Plus, Pencil, Trash2, Eye, Calendar, Copy, Play, XCircle, Pause, Square, CheckCircle2, Clock, FileText, Search, Filter } from "lucide-react"
+import { Plus, Pencil, Trash2, Eye, Calendar, Copy, Play, XCircle, Pause, Square, CheckCircle2, Clock, FileText, Search, Filter, User, UserX, Users } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { format } from "date-fns"
 import { toast } from "sonner"
@@ -25,15 +25,64 @@ export function Surveys() {
   const [continueEditing, setContinueEditing] = useState(false)
   const [surveyToClone, setSurveyToClone] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
-  const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [anonymousFilter, setAnonymousFilter] = useState<string>("all")
   const [timelineFilter, setTimelineFilter] = useState<string>("all")
-
   // Check if user is admin, CEO, or HR
   const isAdminOrCEOOrHR = user?.role === UserRole.ADMIN || user?.role === UserRole.CEO || user?.role === UserRole.HR
+  // Default createdByFilter to logged-in user for CEO/Admin/HR, otherwise "all"
+  const [createdByFilter, setCreatedByFilter] = useState<string>(isAdminOrCEOOrHR && user?.id ? user.id : "all")
+  const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false)
+  const [selectedSurveyForAssignment, setSelectedSurveyForAssignment] = useState<any>(null)
+  
+  // Check if user is Department Manager or Team Manager
+  const isDepartmentOrTeamManager = user?.isDepartmentManager || user?.isTeamManager
+
+  // Helper function to check if user can edit/delete a survey
+  const canEditOrDeleteSurvey = (survey: any) => {
+    // If user is not Admin/CEO/HR, they can only edit/delete their own surveys
+    if (!isAdminOrCEOOrHR) {
+      return survey.createdBy === user?.id
+    }
+    // Admin/CEO/HR can only edit/delete surveys they created
+    return survey.createdBy === user?.id
+  }
+
+  // Helper function to check if user can pause/stop a survey
+  const canPauseOrStopSurvey = (survey: any) => {
+    // Admin/CEO/HR can pause/stop any survey
+    if (isAdminOrCEOOrHR) {
+      return true
+    }
+    // Others can only pause/stop their own surveys
+    return survey.createdBy === user?.id
+  }
 
   const { data: surveys, isLoading } = useQuery({
     queryKey: ["surveys"],
     queryFn: () => apiService.getSurveys(),
+  })
+
+  // Fetch organization data for mapping IDs to names
+  const { data: departments } = useQuery({
+    queryKey: ["organization-departments"],
+    queryFn: () => apiService.getOrganizationDepartments(),
+  })
+
+  const { data: teams } = useQuery({
+    queryKey: ["organization-teams"],
+    queryFn: () => apiService.getOrganizationTeams(),
+  })
+
+  const { data: locations } = useQuery({
+    queryKey: ["organization-locations"],
+    queryFn: () => apiService.getOrganizationLocations(),
+  })
+
+  // Fetch organization users for the created by filter (only for CEO/Admin/HR)
+  const { data: organizationUsers } = useQuery({
+    queryKey: ["organization-users"],
+    queryFn: () => apiService.getOrganizationUsers(),
+    enabled: isAdminOrCEOOrHR,
   })
 
   const deleteMutation = useMutation({
@@ -211,9 +260,13 @@ export function Surveys() {
   }
 
   const canStartSurvey = (survey: any) => {
-    return survey.status === SurveyStatus.DRAFT || 
-           survey.status === SurveyStatus.SCHEDULED || 
-           survey.status === SurveyStatus.PAUSED
+    // Check if survey status allows starting
+    const statusAllowsStart = survey.status === SurveyStatus.DRAFT || 
+                              survey.status === SurveyStatus.SCHEDULED || 
+                              survey.status === SurveyStatus.PAUSED
+    
+    // All users (including CEO/Admin/HR) can only start surveys they created
+    return statusAllowsStart && survey.createdBy === user?.id
   }
 
   const canPauseSurvey = (survey: any) => {
@@ -276,7 +329,27 @@ export function Surveys() {
     };
   };
 
-  // Filter surveys based on search query, status, and timeline
+  // Get unique creators from surveys for the filter dropdown
+  const uniqueCreators = useMemo(() => {
+    if (!surveys || !organizationUsers) return []
+    
+    const creatorIds = new Set(surveys.map((s: any) => s.createdBy).filter(Boolean))
+    return Array.from(creatorIds)
+      .map((creatorId: string) => {
+        const user = organizationUsers.find((u: any) => u.id === creatorId)
+        if (!user) return null
+        return {
+          id: creatorId,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        }
+      })
+      .filter(Boolean)
+      .sort((a: any, b: any) => a.name.localeCompare(b.name))
+  }, [surveys, organizationUsers])
+
+  // Filter surveys based on search query, anonymous status, timeline, and created by
   const filteredSurveys = surveys?.filter((survey) => {
     // Search filter
     if (searchQuery) {
@@ -299,9 +372,15 @@ export function Surveys() {
       if (!matchesSearch) return false;
     }
 
-    // Status filter
-    if (statusFilter !== "all" && survey.status !== statusFilter) {
-      return false;
+    // Anonymous filter
+    if (anonymousFilter !== "all") {
+      const isAnonymous = survey.isAnonymous !== false; // Default to true if undefined
+      if (anonymousFilter === "anonymous" && !isAnonymous) {
+        return false;
+      }
+      if (anonymousFilter === "non-anonymous" && isAnonymous) {
+        return false;
+      }
     }
 
     // Timeline filter
@@ -338,6 +417,13 @@ export function Surveys() {
       }
     }
 
+    // Created by filter (only for CEO/Admin/HR)
+    if (isAdminOrCEOOrHR && createdByFilter !== "all") {
+      if (survey.createdBy !== createdByFilter) {
+        return false;
+      }
+    }
+
     return true;
   }) || [];
 
@@ -366,19 +452,15 @@ export function Surveys() {
               </div>
             </div>
             <div className="w-full sm:w-48">
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <Select value={anonymousFilter} onValueChange={setAnonymousFilter}>
                 <SelectTrigger>
                   <Filter className="mr-2 h-4 w-4" />
-                  <SelectValue placeholder="All Statuses" />
+                  <SelectValue placeholder="All Surveys" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value={SurveyStatus.DRAFT}>Draft</SelectItem>
-                  <SelectItem value={SurveyStatus.SCHEDULED}>Scheduled</SelectItem>
-                  <SelectItem value={SurveyStatus.ACTIVE}>Active</SelectItem>
-                  <SelectItem value={SurveyStatus.PAUSED}>Paused</SelectItem>
-                  <SelectItem value={SurveyStatus.STOPPED}>Stopped</SelectItem>
-                  <SelectItem value={SurveyStatus.CLOSED}>Closed</SelectItem>
+                  <SelectItem value="all">All Surveys</SelectItem>
+                  <SelectItem value="anonymous">Anonymous</SelectItem>
+                  <SelectItem value="non-anonymous">Non-Anonymous</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -399,12 +481,35 @@ export function Surveys() {
                 </SelectContent>
               </Select>
             </div>
+            {isAdminOrCEOOrHR && (
+              <div className="w-full sm:w-64">
+                <Select value={createdByFilter} onValueChange={setCreatedByFilter}>
+                  <SelectTrigger>
+                    <User className="mr-2 h-4 w-4" />
+                    <SelectValue placeholder="All Creators" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Creators</SelectItem>
+                    {uniqueCreators.map((creator: any) => (
+                      <SelectItem key={creator.id} value={creator.id}>
+                        <div className="flex flex-col">
+                          <span className="font-medium">{creator.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {creator.role}
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
           <div className="mt-4 pt-4 border-t border-slate-200">
             <p className="text-sm text-slate-600">
               <span className="font-semibold text-slate-900">{filteredSurveys.length}</span>{" "}
               {filteredSurveys.length === 1 ? "survey" : "surveys"}
-              {searchQuery || statusFilter !== "all" || timelineFilter !== "all" ? (
+              {searchQuery || anonymousFilter !== "all" || timelineFilter !== "all" || (isAdminOrCEOOrHR && createdByFilter !== "all") ? (
                 <span className="text-slate-500">
                   {" "}of {surveys?.length || 0} total
                 </span>
@@ -423,6 +528,8 @@ export function Surveys() {
             survey={survey} 
             stats={stats}
             isAdminOrCEOOrHR={isAdminOrCEOOrHR}
+            isDepartmentOrTeamManager={isDepartmentOrTeamManager}
+            user={user}
             startSurveyMutation={startSurveyMutation}
             pauseSurveyMutation={pauseSurveyMutation}
             stopSurveyMutation={stopSurveyMutation}
@@ -436,6 +543,10 @@ export function Surveys() {
             canStopSurvey={canStopSurvey}
             canCloseSurvey={canCloseSurvey}
             getDurationText={getDurationText}
+            setSelectedSurveyForAssignment={setSelectedSurveyForAssignment}
+            setAssignmentDialogOpen={setAssignmentDialogOpen}
+            canEditOrDeleteSurvey={canEditOrDeleteSurvey}
+            canPauseOrStopSurvey={canPauseOrStopSurvey}
           />
           );
         })}
@@ -456,6 +567,94 @@ export function Surveys() {
           </CardContent>
         </Card>
       )}
+
+      {/* Survey Assignments Dialog */}
+      <Dialog open={assignmentDialogOpen} onOpenChange={setAssignmentDialogOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Survey Assignments</DialogTitle>
+            <DialogDescription>
+              {selectedSurveyForAssignment?.title ? `View who "${selectedSurveyForAssignment.title}" is assigned to` : "View survey assignments"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {selectedSurveyForAssignment && (
+              <>
+                {selectedSurveyForAssignment.targetAllEmployees ? (
+                  <div className="space-y-2">
+                    <Label className="text-base font-semibold">All Employees</Label>
+                    <p className="text-sm text-muted-foreground">This survey is assigned to all employees in the organization.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {selectedSurveyForAssignment.targetDepartments && selectedSurveyForAssignment.targetDepartments.length > 0 && (
+                      <div className="space-y-2">
+                        <Label className="text-base font-semibold">Departments</Label>
+                        <div className="flex flex-wrap gap-2">
+                          {selectedSurveyForAssignment.targetDepartments.map((deptId: string) => {
+                            const dept = departments?.find((d) => d.id === deptId)
+                            return (
+                              <Badge key={deptId} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                                {dept?.name || deptId}
+                              </Badge>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {selectedSurveyForAssignment.targetTeams && selectedSurveyForAssignment.targetTeams.length > 0 && (
+                      <div className="space-y-2">
+                        <Label className="text-base font-semibold">Teams</Label>
+                        <div className="flex flex-wrap gap-2">
+                          {selectedSurveyForAssignment.targetTeams.map((teamId: string) => {
+                            const team = teams?.find((t) => t.id === teamId)
+                            return (
+                              <Badge key={teamId} variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                                {team?.name || teamId}
+                              </Badge>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {selectedSurveyForAssignment.targetLocations && selectedSurveyForAssignment.targetLocations.length > 0 && (
+                      <div className="space-y-2">
+                        <Label className="text-base font-semibold">Locations</Label>
+                        <div className="flex flex-wrap gap-2">
+                          {selectedSurveyForAssignment.targetLocations.map((locationId: string) => {
+                            const location = locations?.find((l) => l.id === locationId)
+                            return (
+                              <Badge key={locationId} variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                                {location?.name || locationId}
+                              </Badge>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {(!selectedSurveyForAssignment.targetDepartments || selectedSurveyForAssignment.targetDepartments.length === 0) &&
+                     (!selectedSurveyForAssignment.targetTeams || selectedSurveyForAssignment.targetTeams.length === 0) &&
+                     (!selectedSurveyForAssignment.targetLocations || selectedSurveyForAssignment.targetLocations.length === 0) && (
+                      <p className="text-sm text-muted-foreground">No specific assignments. This survey may be available to all employees.</p>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAssignmentDialogOpen(false)
+                setSelectedSurveyForAssignment(null)
+              }}
+            >
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Clone Survey Dialog */}
       <Dialog open={cloneDialogOpen} onOpenChange={setCloneDialogOpen}>
@@ -522,6 +721,8 @@ function SurveyCardWithStats({
   survey, 
   stats, 
   isAdminOrCEOOrHR,
+  isDepartmentOrTeamManager,
+  user,
   startSurveyMutation,
   pauseSurveyMutation,
   stopSurveyMutation,
@@ -535,11 +736,18 @@ function SurveyCardWithStats({
   canStopSurvey,
   canCloseSurvey,
   getDurationText,
+  setSelectedSurveyForAssignment,
+  setAssignmentDialogOpen,
+  canEditOrDeleteSurvey,
+  canPauseOrStopSurvey,
 }: any) {
+  // Allow viewing responses if user is Admin/CEO/HR, or if user is Department/Team Manager and created this survey
+  const canViewResponses = isAdminOrCEOOrHR || (isDepartmentOrTeamManager && survey.createdBy === user?.id)
+  
   const { data: responseStats } = useQuery({
     queryKey: ["survey-response-stats", survey.id],
     queryFn: () => apiService.getSurveyResponseStats(survey.id),
-    enabled: isAdminOrCEOOrHR,
+    enabled: canViewResponses,
   })
 
   return (
@@ -562,7 +770,7 @@ function SurveyCardWithStats({
                           {survey.status === SurveyStatus.PAUSED ? "Resume" : "Start"}
                         </Button>
                       )}
-                      {canPauseSurvey(survey) && (
+                      {canPauseSurvey(survey) && canPauseOrStopSurvey(survey) && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -573,7 +781,7 @@ function SurveyCardWithStats({
                           Pause
                         </Button>
                       )}
-                      {canStopSurvey(survey) && (
+                      {canStopSurvey(survey) && canPauseOrStopSurvey(survey) && (
                         <Button
                           variant="destructive"
                           size="sm"
@@ -613,30 +821,48 @@ function SurveyCardWithStats({
                         Duration: {getDurationText(survey)}
                       </Badge>
                     )}
+                    {survey.createdByName && (
+                      <Badge variant="outline" className="bg-cyan-50 text-cyan-700 border-cyan-200">
+                        Created by: {survey.createdByName}
+                      </Badge>
+                    )}
+                    {survey.isAnonymous !== false ? (
+                      <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                        <UserX className="w-3 h-3 mr-1" />
+                        Anonymous
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="bg-pink-50 text-pink-700 border-pink-200">
+                        <User className="w-3 h-3 mr-1" />
+                        Non-anonymous
+                      </Badge>
+                    )}
+                  </div>
+                  {/* Section Titles Row */}
+                  <div className="flex flex-wrap items-center gap-2 mt-2">
+                    <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                      {stats.sectionCount} {stats.sectionCount === 1 ? 'Section' : 'Sections'}
+                    </Badge>
                     <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">
                       {stats.enpsCount} eNPS {stats.enpsCount === 1 ? 'Question' : 'Questions'}
                     </Badge>
                     <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200">
                       {stats.customQuestionCount} {stats.customQuestionCount === 1 ? 'Question' : 'Questions'}
                     </Badge>
+                    {survey.sections && survey.sections.length > 0 && (
+                      <>
+                        {survey.sections.map((section: any) => (
+                          <Badge
+                            key={section.id || section.title}
+                            variant="outline"
+                            className="bg-slate-50 text-slate-600 border-slate-200 text-xs font-normal uppercase"
+                          >
+                            {section.title}
+                          </Badge>
+                        ))}
+                      </>
+                    )}
                   </div>
-                  {/* Section Titles Row */}
-                  {survey.sections && survey.sections.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 mt-2">
-                      <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
-                        {stats.sectionCount} {stats.sectionCount === 1 ? 'Section' : 'Sections'}
-                      </Badge>
-                      {survey.sections.map((section: any) => (
-                        <Badge
-                          key={section.id || section.title}
-                          variant="outline"
-                          className="bg-slate-50 text-slate-600 border-slate-200 text-xs font-normal uppercase"
-                        >
-                          {section.title}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </div>
             </CardHeader>
@@ -656,12 +882,33 @@ function SurveyCardWithStats({
                       Preview
                     </Link>
                   </Button>
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to={`/surveys/${survey.id}/edit`}>
+                  {survey.status === SurveyStatus.CLOSED ? (
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      disabled
+                    >
                       <Pencil className="mr-2 h-4 w-4" />
                       Edit
-                    </Link>
-                  </Button>
+                    </Button>
+                  ) : canEditOrDeleteSurvey(survey) ? (
+                    <Button variant="outline" size="sm" asChild>
+                      <Link to={`/surveys/${survey.id}/edit`}>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Edit
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      disabled
+                      title="You can only edit surveys you created"
+                    >
+                      <Pencil className="mr-2 h-4 w-4" />
+                      Edit
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
@@ -670,19 +917,32 @@ function SurveyCardWithStats({
                     <Copy className="mr-2 h-4 w-4" />
                     Clone
                   </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => deleteMutation.mutate(survey.id)}
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Delete
-                  </Button>
+                  {canEditOrDeleteSurvey(survey) ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => deleteMutation.mutate(survey.id)}
+                      disabled={survey.status === SurveyStatus.CLOSED}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      Delete
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled
+                      title="You can only delete surveys you created"
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      Delete
+                    </Button>
+                  )}
                 </div>
               </div>
               
-              {/* Response Statistics Row - Only for Admin/CEO/HR */}
-              {isAdminOrCEOOrHR && (
+              {/* Response Statistics Row - For Admin/CEO/HR or Department/Team Managers for their own surveys */}
+              {canViewResponses && (
                 <div className="mt-4 pt-4 border-t border-slate-200">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-6">
@@ -705,17 +965,30 @@ function SurveyCardWithStats({
                         </span>
                       </div>
                     </div>
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      asChild
-                      disabled={!responseStats?.submitted_count || responseStats.submitted_count === 0}
-                    >
-                      <Link to={`/surveys/${survey.id}/responses`}>
-                        <FileText className="mr-2 h-4 w-4" />
-                        View Responses
-                      </Link>
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => {
+                          setSelectedSurveyForAssignment(survey)
+                          setAssignmentDialogOpen(true)
+                        }}
+                      >
+                        <Users className="mr-2 h-4 w-4" />
+                        View Assignments
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        asChild
+                        disabled={!responseStats?.submitted_count || responseStats.submitted_count === 0}
+                      >
+                        <Link to={`/surveys/${survey.id}/responses`}>
+                          <FileText className="mr-2 h-4 w-4" />
+                          View Responses
+                        </Link>
+                      </Button>
+                    </div>
                   </div>
                 </div>
               )}

@@ -1,18 +1,33 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { 
+  Sheet, 
+  SheetContent, 
+  SheetDescription, 
+  SheetHeader, 
+  SheetTitle 
+} from "@/components/ui/sheet";
 import { Search, Building, Plus, Users, ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiService } from "@/services/api";
 
 export function OrganizationDepartments() {
+  const queryClient = useQueryClient();
   const { data: departments = [], isLoading } = useQuery({
     queryKey: ['organization-departments'],
     queryFn: () => apiService.getOrganizationDepartments(),
+  });
+
+  const { data: users = [] } = useQuery({
+    queryKey: ['organization-users'],
+    queryFn: () => apiService.getOrganizationUsers(),
   });
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -20,6 +35,34 @@ export function OrganizationDepartments() {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [sortField, setSortField] = useState("name");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
+  
+  // Form state
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [editingDepartment, setEditingDepartment] = useState<any>(null);
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    managerId: '',
+  });
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  // Filter users by department when editing, excluding CEO and Admin
+  const availableManagers = useMemo(() => {
+    let filtered = users.filter((user) => {
+      // Exclude CEO and Admin roles
+      if (user.role === 'ceo' || user.role === 'admin') {
+        return false;
+      }
+      return true;
+    });
+
+    // If editing a department, further filter to only show users from that department
+    if (editingDepartment) {
+      filtered = filtered.filter((user) => user.departmentId === editingDepartment.id);
+    }
+
+    return filtered;
+  }, [users, editingDepartment]);
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -70,6 +113,79 @@ export function OrganizationDepartments() {
     setCurrentPage(1);
   };
 
+  const createMutation = useMutation({
+    mutationFn: apiService.createDepartment,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['organization-departments'] });
+      setIsSheetOpen(false);
+      resetForm();
+    },
+    onError: (error: any) => {
+      setFormErrors({ submit: error.message || 'Failed to create department' });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => apiService.updateDepartment(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['organization-departments'] });
+      setIsSheetOpen(false);
+      resetForm();
+    },
+    onError: (error: any) => {
+      setFormErrors({ submit: error.message || 'Failed to update department' });
+    },
+  });
+
+  const resetForm = () => {
+    setFormData({ name: '', description: '', managerId: '' });
+    setFormErrors({});
+    setEditingDepartment(null);
+  };
+
+  const handleOpenAdd = () => {
+    resetForm();
+    setEditingDepartment(null);
+    setIsSheetOpen(true);
+  };
+
+  const handleOpenEdit = (department: any) => {
+    setFormData({
+      name: department.name || '',
+      description: department.description || '',
+      managerId: department.manager_id || department.managerId || '',
+    });
+    setEditingDepartment(department);
+    setFormErrors({});
+    setIsSheetOpen(true);
+  };
+
+  const validateForm = () => {
+    const errors: Record<string, string> = {};
+    if (!formData.name.trim()) {
+      errors.name = 'Department name is required';
+    }
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateForm()) return;
+
+    const submitData = {
+      name: formData.name.trim(),
+      description: formData.description.trim() || undefined,
+      managerId: formData.managerId || undefined,
+    };
+
+    if (editingDepartment) {
+      updateMutation.mutate({ id: editingDepartment.id, data: submitData });
+    } else {
+      createMutation.mutate(submitData);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <Card className="bg-white/80 backdrop-blur-sm border-slate-200">
@@ -79,14 +195,17 @@ export function OrganizationDepartments() {
               <Building className="w-5 h-5 text-blue-600" />
               Department Management
             </CardTitle>
-            <Button className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700">
+            <Button 
+              onClick={handleOpenAdd}
+              className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
+            >
               <Plus className="w-4 h-4 mr-2" />
               Add Department
             </Button>
           </div>
           
           <div className="flex items-center gap-4 mt-4">
-            <div className="relative flex-1 max-w-sm">
+            <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4" />
               <Input
                 placeholder="Search by name, description, or manager..."
@@ -184,6 +303,7 @@ export function OrganizationDepartments() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            onClick={() => handleOpenEdit(department)}
                             className="text-xs font-bold uppercase px-3 py-1.5 h-8 bg-blue-100 text-blue-800 hover:bg-blue-200 hover:text-blue-900 border-2 border-blue-300 hover:border-blue-400 shadow-md hover:shadow-lg active:shadow-sm active:translate-y-0.5 transition-all duration-150 rounded-md"
                           >
                             Edit
@@ -255,6 +375,103 @@ export function OrganizationDepartments() {
           )}
         </CardContent>
       </Card>
+
+      {/* Department Form Sheet */}
+      <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>
+              {editingDepartment ? 'Edit Department' : 'Add New Department'}
+            </SheetTitle>
+            <SheetDescription>
+              {editingDepartment 
+                ? 'Update the department information below.' 
+                : 'Fill in the details to create a new department.'}
+            </SheetDescription>
+          </SheetHeader>
+          
+          <form onSubmit={handleSubmit} className="mt-6 space-y-6">
+            <div className="space-y-2">
+              <Label htmlFor="name">Department Name *</Label>
+              <Input
+                id="name"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="e.g., Engineering, Sales, Marketing"
+                className={formErrors.name ? 'border-red-500' : ''}
+              />
+              {formErrors.name && (
+                <p className="text-sm text-red-500">{formErrors.name}</p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="description">Description</Label>
+              <Textarea
+                id="description"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                placeholder="Brief description of the department's purpose..."
+                rows={4}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="manager">Department Manager</Label>
+              <Select
+                value={formData.managerId || "none"}
+                onValueChange={(value) => setFormData({ ...formData, managerId: value === "none" ? "" : value })}
+              >
+                <SelectTrigger id="manager">
+                  <SelectValue placeholder="Select a manager (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No manager</SelectItem>
+                  {availableManagers.map((user) => (
+                    <SelectItem key={user.id} value={user.id}>
+                      {user.name} ({user.email})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {editingDepartment && availableManagers.length === 0 && (
+                <p className="text-sm text-slate-500">No employees are currently assigned to this department.</p>
+              )}
+            </div>
+
+            {formErrors.submit && (
+              <div className="p-3 text-sm text-red-500 bg-red-50 rounded-md">
+                {formErrors.submit}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIsSheetOpen(false);
+                  resetForm();
+                }}
+                disabled={createMutation.isPending || updateMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={createMutation.isPending || updateMutation.isPending}
+                className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
+              >
+                {createMutation.isPending || updateMutation.isPending
+                  ? 'Saving...'
+                  : editingDepartment
+                  ? 'Update Department'
+                  : 'Create Department'}
+              </Button>
+            </div>
+          </form>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

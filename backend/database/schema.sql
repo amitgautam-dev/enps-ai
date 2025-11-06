@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS surveys (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
     title VARCHAR(500) NOT NULL,
     description TEXT,
     enps_question VARCHAR(500) NOT NULL,
@@ -194,6 +195,8 @@ CREATE INDEX IF NOT EXISTS idx_survey_responses_submitted_at ON survey_responses
 CREATE INDEX IF NOT EXISTS idx_departments_organization_id ON departments(organization_id);
 CREATE INDEX IF NOT EXISTS idx_teams_organization_id ON teams(organization_id);
 CREATE INDEX IF NOT EXISTS idx_teams_department_id ON teams(department_id);
+CREATE INDEX IF NOT EXISTS idx_locations_organization_id ON locations(organization_id);
+CREATE INDEX IF NOT EXISTS idx_users_location_id ON users(location_id);
 CREATE INDEX IF NOT EXISTS idx_insights_organization_id ON insights(organization_id);
 CREATE INDEX IF NOT EXISTS idx_insights_type ON insights(type);
 CREATE INDEX IF NOT EXISTS idx_ai_token_usage_organization_id ON ai_token_usage(organization_id);

@@ -1,42 +1,41 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Target, TrendingUp, AlertTriangle, CheckCircle } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { Target, TrendingUp, AlertTriangle, CheckCircle, Sparkles } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiService } from "@/services/api";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useAIAccess } from "@/hooks/useAIAccess";
+import { toast } from "sonner";
 
 export function PredictiveAnalyticsWidget() {
-  const { data: insights, isLoading } = useQuery({
-    queryKey: ["insights"],
-    queryFn: () => apiService.getInsights(),
+  const queryClient = useQueryClient();
+  const { hasAccess } = useAIAccess("predictive-analytics");
+  
+  const { data: analyticsData, isLoading } = useQuery({
+    queryKey: ["predictive-analytics"],
+    queryFn: () => apiService.getPredictiveAnalytics(),
   });
 
-  // Mock predictive analytics data
-  const predictions = [
-    {
-      type: 'attrition_risk',
-      department: 'Engineering',
-      riskLevel: 'Medium',
-      probability: 35,
-      employeesAtRisk: 5,
-      trend: 'increasing',
+  const generateMutation = useMutation({
+    mutationFn: () => apiService.generatePredictiveAnalytics(),
+    onSuccess: (data) => {
+      toast.success(data.message || "Predictive analytics generated successfully");
+      // Refetch analytics data after generation
+      queryClient.invalidateQueries({ queryKey: ["predictive-analytics"] });
     },
-    {
-      type: 'engagement_drop',
-      department: 'Sales',
-      riskLevel: 'Low',
-      probability: 22,
-      employeesAtRisk: 3,
-      trend: 'stable',
+    onError: (error: any) => {
+      toast.error(error?.message || "Failed to generate predictive analytics");
     },
-    {
-      type: 'culture_issue',
-      department: 'Support',
-      riskLevel: 'High',
-      probability: 58,
-      employeesAtRisk: 8,
-      trend: 'increasing',
-    },
-  ];
+  });
+
+  // Use real data or fallback to defaults
+  const data = analyticsData || {
+    atRisk: 0,
+    retentionRate: 100,
+    growth: 0,
+    predictions: [],
+    insights: [],
+  };
 
   const getRiskColor = (level: string) => {
     switch (level) {
@@ -91,20 +90,35 @@ export function PredictiveAnalyticsWidget() {
           Predictive Analytics
         </CardTitle>
         <CardDescription>AI-powered predictions and forecasts</CardDescription>
+        {hasAccess && (
+          <div className="mt-4">
+            <Button
+              size="sm"
+              onClick={() => generateMutation.mutate()}
+              disabled={generateMutation.isPending}
+              className="flex items-center gap-2 bg-gradient-to-r from-purple-100 to-purple-200 hover:from-purple-200 hover:to-purple-300 text-purple-900 border-purple-300"
+            >
+              <Sparkles className="w-4 h-4" />
+              {generateMutation.isPending ? "Generating..." : "Generate"}
+            </Button>
+          </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Summary Stats */}
         <div className="grid grid-cols-3 gap-4">
           <div className="text-center p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <div className="text-xl font-bold text-slate-900">16</div>
+            <div className="text-xl font-bold text-slate-900">{data.atRisk}</div>
             <div className="text-xs text-slate-500 mt-1">At Risk</div>
           </div>
           <div className="text-center p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <div className="text-xl font-bold text-green-600">84%</div>
+            <div className="text-xl font-bold text-green-600">{data.retentionRate}%</div>
             <div className="text-xs text-slate-500 mt-1">Retention</div>
           </div>
           <div className="text-center p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <div className="text-xl font-bold text-blue-600">+5%</div>
+            <div className={`text-xl font-bold ${data.growth >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+              {data.growth >= 0 ? '+' : ''}{data.growth}%
+            </div>
             <div className="text-xs text-slate-500 mt-1">Growth</div>
           </div>
         </div>
@@ -112,7 +126,8 @@ export function PredictiveAnalyticsWidget() {
         {/* Predictions List */}
         <div className="space-y-3">
           <h4 className="font-medium text-slate-900">Risk Predictions</h4>
-          {predictions.map((prediction, index) => (
+          {data.predictions && data.predictions.length > 0 ? (
+            data.predictions.map((prediction, index) => (
             <div key={index} className="p-4 bg-slate-50 rounded-lg border border-slate-200">
               <div className="flex items-start justify-between mb-2">
                 <div className="flex items-center gap-2">
@@ -151,18 +166,25 @@ export function PredictiveAnalyticsWidget() {
                 </div>
               )}
             </div>
-          ))}
+          ))
+          ) : (
+            <div className="text-sm text-slate-500 text-center py-4">
+              No risk predictions available yet
+            </div>
+          )}
         </div>
 
         {/* Insights */}
-        <div className="pt-4 border-t">
-          <h4 className="font-medium text-slate-900 mb-2">Key Insights</h4>
-          <ul className="text-sm text-slate-600 space-y-1 list-disc list-inside">
-            <li>Support team shows increasing risk indicators</li>
-            <li>Engineering retention forecast is positive</li>
-            <li>Sales engagement stabilizing after Q4 initiatives</li>
-          </ul>
-        </div>
+        {data.insights && data.insights.length > 0 && (
+          <div className="pt-4 border-t">
+            <h4 className="font-medium text-slate-900 mb-2">Key Insights</h4>
+            <ul className="text-sm text-slate-600 space-y-1 list-disc list-inside">
+              {data.insights.map((insight, index) => (
+                <li key={index}>{insight}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

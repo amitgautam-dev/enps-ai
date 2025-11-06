@@ -27,6 +27,40 @@ interface MediaUploadProps {
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50MB
 
+// Helper function to convert YouTube URL to embed format
+const getYouTubeEmbedUrl = (url: string): string | null => {
+  const patterns = [
+    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([^&\n?#]+)/,
+    /youtube\.com\/watch\?.*v=([^&\n?#]+)/,
+  ];
+  
+  for (const pattern of patterns) {
+    const match = url.match(pattern);
+    if (match && match[1]) {
+      return `https://www.youtube.com/embed/${match[1]}?modestbranding=1&rel=0&controls=1&playsinline=1`;
+    }
+  }
+  
+  return null;
+};
+
+// Helper function to convert Vimeo URL to embed format
+const getVimeoEmbedUrl = (url: string): string | null => {
+  const patterns = [
+    /vimeo\.com\/(\d+)/,
+    /vimeo\.com\/embed\/(\d+)/,
+  ];
+  
+  for (const pattern of patterns) {
+    const match = url.match(pattern);
+    if (match && match[1]) {
+      return `https://player.vimeo.com/video/${match[1]}?title=0&byline=0&portrait=0&controls=1`;
+    }
+  }
+  
+  return null;
+};
+
 export function MediaUpload({ value, onChange, className }: MediaUploadProps) {
   const [activeTab, setActiveTab] = useState<MediaSource>(value?.source || 'upload');
   const [webcamStream, setWebcamStream] = useState<MediaStream | null>(null);
@@ -277,20 +311,31 @@ export function MediaUpload({ value, onChange, className }: MediaUploadProps) {
       return;
     }
 
-    // Validate URL
+    // Allow typing without strict validation - just store the URL
+    // Determine type from URL or file extension
+    const isImage = /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(url);
+    const isVideo = /\.(mp4|webm|ogg)(\?|$)/i.test(url) || url.includes('youtube.com') || url.includes('youtu.be') || url.includes('vimeo.com');
+    
+    onChange({
+      type: isImage ? 'image' : (isVideo ? 'video' : null),
+      source: 'url',
+      url: url
+    });
+  };
+
+  const handleUrlBlur = (url: string) => {
+    if (!url.trim()) {
+      return;
+    }
+
+    // Validate URL only when user finishes typing (on blur)
     try {
       new URL(url);
-      // Determine type from URL or file extension
-      const isImage = /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(url);
-      const isVideo = /\.(mp4|webm|ogg)(\?|$)/i.test(url) || url.includes('youtube.com') || url.includes('vimeo.com');
-      
-      onChange({
-        type: isImage ? 'image' : (isVideo ? 'video' : null),
-        source: 'url',
-        url: url
-      });
+      // URL is valid, type is already set in handleUrlChange
     } catch {
       toast.error('Please enter a valid URL');
+      // Clear invalid URL
+      onChange(null);
     }
   };
 
@@ -394,6 +439,7 @@ export function MediaUpload({ value, onChange, className }: MediaUploadProps) {
               placeholder="https://example.com/image.jpg or https://example.com/video.mp4"
               value={value?.source === 'url' ? value.url || '' : ''}
               onChange={(e) => handleUrlChange(e.target.value)}
+              onBlur={(e) => handleUrlBlur(e.target.value)}
             />
             <p className="text-xs text-slate-500">
               Enter a URL to an image or video (supports YouTube, Vimeo, or direct MP4 links)
@@ -489,13 +535,36 @@ export function MediaUpload({ value, onChange, className }: MediaUploadProps) {
                 alt="Cover media"
                 className="w-full h-auto max-h-64 object-contain"
               />
-            ) : (
-              <video
-                src={value.url}
-                controls
-                className="w-full h-auto max-h-64"
-              />
-            )}
+            ) : value.url ? (() => {
+              // Check if it's a YouTube or Vimeo URL
+              const youtubeEmbedUrl = getYouTubeEmbedUrl(value.url);
+              const vimeoEmbedUrl = getVimeoEmbedUrl(value.url);
+              
+              // If it's YouTube or Vimeo, use iframe embed
+              if (youtubeEmbedUrl || vimeoEmbedUrl) {
+                return (
+                  <div className="relative w-full" style={{ paddingBottom: '56.25%' }}>
+                    <iframe
+                      src={youtubeEmbedUrl || vimeoEmbedUrl || ''}
+                      className="absolute top-0 left-0 w-full h-full"
+                      frameBorder="0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen={false}
+                      title="Video player"
+                    />
+                  </div>
+                );
+              }
+              
+              // For direct video files, use video element
+              return (
+                <video
+                  src={value.url}
+                  controls
+                  className="w-full h-auto max-h-64"
+                />
+              );
+            })() : null}
             <Button
               type="button"
               variant="destructive"

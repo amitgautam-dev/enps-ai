@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, MessageSquare, CheckCircle2 } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
+import { sanitizeHtml } from '@/lib/utils';
 
 export function SurveyPreview() {
   const { id } = useParams<{ id: string }>();
@@ -75,7 +76,10 @@ export function SurveyPreview() {
                   )}
                 </div>
                 <div className="mt-6 p-6 bg-white/60 rounded-lg backdrop-blur-sm">
-                  <p className="text-slate-700 whitespace-pre-wrap">{survey.coverMessage}</p>
+                  <div 
+                    className="text-slate-700 leading-relaxed prose prose-lg max-w-none prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-1 prose-a:text-blue-600 prose-a:underline"
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(survey.coverMessage) }}
+                  />
                 </div>
               </div>
             </CardContent>
@@ -238,7 +242,10 @@ export function SurveyPreview() {
               <div className="text-center space-y-4 py-8">
                 <CheckCircle2 className="w-16 h-16 mx-auto text-green-600" />
                 <div className="p-6 bg-white/60 rounded-lg backdrop-blur-sm">
-                  <p className="text-lg text-slate-700 whitespace-pre-wrap">{survey.thankYouMessage}</p>
+                  <div 
+                    className="text-lg text-slate-700 leading-relaxed prose prose-lg max-w-none prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-1 prose-a:text-blue-600 prose-a:underline"
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(survey.thankYouMessage) }}
+                  />
                 </div>
               </div>
             </CardContent>

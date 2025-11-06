@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { apiService } from '@/services/api';
 import { toast } from 'sonner';
 import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/hooks/useAuth';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import {
   DndContext,
@@ -123,9 +124,11 @@ function SortableSectionButton({
 export function CreateSurvey() {
   const navigate = useNavigate();
   const { id: surveyId } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const isEditMode = !!surveyId;
+  const isDepartmentManager = user?.isDepartmentManager || false;
   
   // Current step
   const [currentStep, setCurrentStep] = useState<FormStep>('details');
@@ -183,6 +186,87 @@ export function CreateSurvey() {
       return response.data;
     },
   });
+
+  // Fetch users to check for users without teams
+  const { data: users = [] } = useQuery({
+    queryKey: ['organization-users'],
+    queryFn: async () => {
+      const token = localStorage.getItem('accessToken') || localStorage.getItem('auth_token');
+      const response = await axios.get('/api/organization/users', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      return response.data;
+    },
+  });
+
+  // Find user's department
+  const userDepartment = useMemo(() => {
+    if (!user?.departmentId || !departments.length) return null;
+    return departments.find((dept: any) => dept.id === user.departmentId);
+  }, [user?.departmentId, departments]);
+
+  // Check if there are users without teams in the department
+  const hasUsersWithoutTeams = useMemo(() => {
+    if (!isDepartmentManager || !user?.departmentId || !users.length) return false;
+    return users.some((u: any) => 
+      u.departmentId === user.departmentId && (!u.teamId || u.teamId === null)
+    );
+  }, [isDepartmentManager, user?.departmentId, users]);
+
+  // Get users for a specific team
+  const getUsersForTeam = (teamId: string | null) => {
+    if (!users.length) return [];
+    if (teamId === null) {
+      // Users without teams
+      if (isDepartmentManager && user?.departmentId) {
+        // For department managers, only show users from their department
+        return users.filter((u: any) => 
+          u.departmentId === user.departmentId && (!u.teamId || u.teamId === null)
+        );
+      }
+      // For other users, show all users without teams
+      return users.filter((u: any) => !u.teamId || u.teamId === null);
+    }
+    // Users in the specific team
+    return users.filter((u: any) => u.teamId === teamId);
+  };
+
+  // Filter teams for department managers when "My Entire Department" is unchecked
+  const filteredTeams = useMemo(() => {
+    if (isDepartmentManager && !targetAllEmployees && user?.departmentId) {
+      // Only show teams from the department manager's department
+      return teams.filter((team: any) => team.departmentId === user.departmentId);
+    }
+    // Show all teams for other users or when "My Entire Department" is checked
+    return teams;
+  }, [teams, isDepartmentManager, targetAllEmployees, user?.departmentId]);
+
+  // Auto-select all teams and "No Team Assigned" when "My Entire Department" is unchecked for department managers
+  useEffect(() => {
+    if (isDepartmentManager && !targetAllEmployees && user?.departmentId && filteredTeams.length > 0) {
+      // Select all teams from the department AND "No Team Assigned" if available
+      const departmentTeamIds = filteredTeams.map((team: any) => team.id);
+      // Only update if we don't have all teams and "No Team Assigned" selected already
+      const currentTeamIds = selectedTeams.filter((id: string) => id !== 'no-team');
+      const hasAllTeams = departmentTeamIds.length > 0 && 
+        departmentTeamIds.every((id: string) => currentTeamIds.includes(id));
+      const hasNoTeam = selectedTeams.includes('no-team');
+      
+      if (!hasAllTeams || (hasUsersWithoutTeams && !hasNoTeam)) {
+        // Always include "No Team Assigned" if there are users without teams
+        const teamsToSelect = hasUsersWithoutTeams 
+          ? [...departmentTeamIds, 'no-team']
+          : departmentTeamIds;
+        setSelectedTeams(teamsToSelect);
+      }
+    } else if (targetAllEmployees && selectedTeams.length > 0) {
+      // Clear selected teams when "My Entire Department" is checked
+      setSelectedTeams([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDepartmentManager, targetAllEmployees, user?.departmentId, filteredTeams.length, hasUsersWithoutTeams]);
 
   const { data: templates = [] } = useQuery({
     queryKey: ['survey-templates'],
@@ -248,12 +332,31 @@ export function CreateSurvey() {
         }
       }
 
+      // Load target audience - check both targetAudience object and direct properties
+      console.log('=== LOADING SURVEY FOR EDIT ===');
+      console.log('existingSurvey:', existingSurvey);
+      console.log('existingSurvey.targetAudience:', existingSurvey.targetAudience);
+      console.log('existingSurvey.targetAllEmployees:', existingSurvey.targetAllEmployees);
+      console.log('existingSurvey.targetDepartments:', existingSurvey.targetDepartments);
+      console.log('existingSurvey.targetTeams:', existingSurvey.targetTeams);
+      
       if (existingSurvey.targetAudience) {
         setTargetAllEmployees(existingSurvey.targetAudience.allEmployees || false);
         setSelectedDepartments(existingSurvey.targetAudience.departments || []);
         // Note: teams might be in targetAudience but not in type definition
         setSelectedTeams((existingSurvey.targetAudience as any).teams || []);
+        console.log('Loaded from targetAudience object');
+      } else {
+        // Fallback to direct properties if targetAudience doesn't exist
+        setTargetAllEmployees(existingSurvey.targetAllEmployees ?? false);
+        setSelectedDepartments(existingSurvey.targetDepartments || []);
+        setSelectedTeams(existingSurvey.targetTeams || []);
+        console.log('Loaded from direct properties');
+        console.log('Set targetAllEmployees:', existingSurvey.targetAllEmployees ?? false);
+        console.log('Set selectedDepartments:', existingSurvey.targetDepartments || []);
+        console.log('Set selectedTeams:', existingSurvey.targetTeams || []);
       }
+      console.log('=== END LOADING SURVEY ===');
 
       // Load sections
       if (existingSurvey.sections && existingSurvey.sections.length > 0) {
@@ -595,6 +698,15 @@ export function CreateSurvey() {
     );
   };
 
+  const handleToggleNoTeam = () => {
+    const NO_TEAM_ID = 'no-team';
+    setSelectedTeams(
+      selectedTeams.includes(NO_TEAM_ID)
+        ? selectedTeams.filter((id) => id !== NO_TEAM_ID)
+        : [...selectedTeams, NO_TEAM_ID]
+    );
+  };
+
   // Navigate to section form
   const goToSection = (index: number) => {
     if (index >= 0 && index < sections.length) {
@@ -714,6 +826,16 @@ export function CreateSurvey() {
       }
 
       if (isEditMode && surveyId) {
+        // For department managers: if "My Entire Department" is selected, set targetDepartments to their department
+        let finalTargetDepartments = selectedDepartments;
+        let finalTargetAllEmployees = targetAllEmployees;
+        
+        if (isDepartmentManager && targetAllEmployees && user?.departmentId) {
+          // When department manager selects "My Entire Department", target their department specifically
+          finalTargetAllEmployees = false;
+          finalTargetDepartments = [user.departmentId];
+        }
+
         // Update existing survey - use snake_case for backend
         const token = localStorage.getItem('accessToken') || localStorage.getItem('auth_token');
         await axios.patch(
@@ -727,7 +849,9 @@ export function CreateSurvey() {
             cover_message: coverMessage,
             cover_media: coverMediaUrl ? JSON.stringify({ type: coverMedia.type, source: coverMedia.source, url: coverMediaUrl }) : null,
             thank_you_message: thankYouMessage,
-            target_all_employees: targetAllEmployees,
+            target_all_employees: finalTargetAllEmployees,
+            targetDepartments: finalTargetDepartments,
+            targetTeams: selectedTeams.filter((id: string) => id !== 'no-team'), // Filter out "no-team" as it's not a valid UUID
             is_anonymous: isAnonymous,
             sections: sections.map(s => ({
               title: s.title,
@@ -749,6 +873,16 @@ export function CreateSurvey() {
         );
         toast.success('Survey updated successfully!');
       } else {
+      // For department managers: if "My Entire Department" is selected, set targetDepartments to their department
+      let finalTargetDepartments = selectedDepartments;
+      let finalTargetAllEmployees = targetAllEmployees;
+      
+      if (isDepartmentManager && targetAllEmployees && user?.departmentId) {
+        // When department manager selects "My Entire Department", target their department specifically
+        finalTargetAllEmployees = false;
+        finalTargetDepartments = [user.departmentId];
+      }
+
       await apiService.createSurvey({
         title,
         description,
@@ -770,9 +904,9 @@ export function CreateSurvey() {
         coverMessage,
         coverMedia: coverMediaUrl ? { type: coverMedia.type, source: coverMedia.source, url: coverMediaUrl } : undefined,
         thankYouMessage,
-        targetAllEmployees,
-        targetDepartments: selectedDepartments,
-        targetTeams: selectedTeams,
+        targetAllEmployees: finalTargetAllEmployees,
+        targetDepartments: finalTargetDepartments,
+        targetTeams: selectedTeams.filter((id: string) => id !== 'no-team'), // Filter out "no-team" as it's not a valid UUID
         isAnonymous,
       });
       toast.success('Survey created successfully!');
@@ -979,9 +1113,11 @@ export function CreateSurvey() {
 
                 <div className="flex items-center justify-between">
                   <div className="space-y-1">
-                    <Label>All Employees</Label>
+                    <Label>{isDepartmentManager ? 'My Entire Department' : 'All Employees'}</Label>
                     <p className="text-sm text-slate-600">
-                      Send survey to all employees in the organization
+                      {isDepartmentManager 
+                        ? 'Send survey to all employees in your department'
+                        : 'Send survey to all employees in the organization'}
                     </p>
                   </div>
                   <Switch
@@ -992,45 +1128,94 @@ export function CreateSurvey() {
 
                 {!targetAllEmployees && (
                   <>
-                    <div className="space-y-2">
-                      <Label>Departments</Label>
-                      <div className="space-y-2 max-h-40 overflow-y-auto">
-                        {departments.map((dept: any) => (
-                          <div key={dept.id} className="flex items-center space-x-2">
-                            <Checkbox
-                              id={`dept-${dept.id}`}
-                              checked={selectedDepartments.includes(dept.id)}
-                              onCheckedChange={() => handleToggleDepartment(dept.id)}
-                            />
-                            <Label
-                              htmlFor={`dept-${dept.id}`}
-                              className="text-sm font-normal cursor-pointer"
-                            >
-                              {dept.name}
-                            </Label>
-                          </div>
-                        ))}
+                    {isDepartmentManager ? (
+                      // For department managers, just show their department name
+                      <div className="space-y-2">
+                        <Label>Department</Label>
+                        <div className="p-3 bg-slate-50 rounded-md border border-slate-200">
+                          <p className="text-sm font-medium text-slate-900">
+                            {userDepartment?.name || user?.department || 'Your Department'}
+                          </p>
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      // For other users, show departments dropdown
+                      <div className="space-y-2">
+                        <Label>Departments</Label>
+                        <div className="space-y-2 max-h-40 overflow-y-auto">
+                          {departments.map((dept: any) => (
+                            <div key={dept.id} className="flex items-center space-x-2">
+                              <Checkbox
+                                id={`dept-${dept.id}`}
+                                checked={selectedDepartments.includes(dept.id)}
+                                onCheckedChange={() => handleToggleDepartment(dept.id)}
+                              />
+                              <Label
+                                htmlFor={`dept-${dept.id}`}
+                                className="text-sm font-normal cursor-pointer"
+                              >
+                                {dept.name}
+                              </Label>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="space-y-2">
                       <Label>Teams</Label>
                       <div className="space-y-2 max-h-40 overflow-y-auto">
-                        {teams.map((team: any) => (
-                          <div key={team.id} className="flex items-center space-x-2">
-                            <Checkbox
-                              id={`team-${team.id}`}
-                              checked={selectedTeams.includes(team.id)}
-                              onCheckedChange={() => handleToggleTeam(team.id)}
-                            />
-                            <Label
-                              htmlFor={`team-${team.id}`}
-                              className="text-sm font-normal cursor-pointer"
-                            >
-                              {team.name}
-                            </Label>
+                        {isDepartmentManager && hasUsersWithoutTeams && (
+                          <div className="space-y-1">
+                            <div className="flex items-center space-x-2">
+                              <Checkbox
+                                id="no-team"
+                                checked={selectedTeams.includes('no-team')}
+                                onCheckedChange={handleToggleNoTeam}
+                              />
+                              <Label
+                                htmlFor="no-team"
+                                className="text-sm font-normal cursor-pointer"
+                              >
+                                No Team Assigned
+                              </Label>
+                            </div>
+                            {getUsersForTeam(null).length > 0 && (
+                              <div className="ml-6 mt-1 p-2 bg-slate-50 rounded-md border border-slate-100">
+                                <p className="text-xs text-slate-600 leading-relaxed">
+                                  {getUsersForTeam(null).map((u: any) => u.name).join(', ')}
+                                </p>
+                              </div>
+                            )}
                           </div>
-                        ))}
+                        )}
+                        {filteredTeams.map((team: any) => {
+                          const teamUsers = getUsersForTeam(team.id);
+                          return (
+                            <div key={team.id} className="space-y-1">
+                              <div className="flex items-center space-x-2">
+                                <Checkbox
+                                  id={`team-${team.id}`}
+                                  checked={selectedTeams.includes(team.id)}
+                                  onCheckedChange={() => handleToggleTeam(team.id)}
+                                />
+                                <Label
+                                  htmlFor={`team-${team.id}`}
+                                  className="text-sm font-normal cursor-pointer"
+                                >
+                                  {team.name}
+                                </Label>
+                              </div>
+                              {teamUsers.length > 0 && (
+                                <div className="ml-6 mt-1 p-2 bg-slate-50 rounded-md border border-slate-100">
+                                  <p className="text-xs text-slate-600 leading-relaxed">
+                                    {teamUsers.map((u: any) => u.name).join(', ')}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   </>

@@ -22,7 +22,7 @@ export function GeneralSettings() {
     queryFn: () => apiService.getOrganization(),
   });
 
-  const canEditSettings = user?.role === 'admin' || user?.role === 'hr';
+  const canEditSettings = user?.role === 'admin' || user?.role === 'ceo' || user?.role === 'hr';
 
   const updateMutation = useMutation({
     mutationFn: (data: Partial<typeof organization>) => apiService.updateOrganization(data),

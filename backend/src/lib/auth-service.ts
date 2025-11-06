@@ -17,6 +17,8 @@ export interface AuthUser {
   teamId?: string;
   location?: string;
   locationId?: string;
+  isDepartmentManager?: boolean;
+  isTeamManager?: boolean;
   status: string;
 }
 
@@ -79,6 +81,7 @@ export async function authenticateUser(email: string, password: string): Promise
     const result = await query(
       `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.organization_id, 
               u.department_id, u.team_id, u.location_id, u.status,
+              u.is_department_manager, u.is_team_manager,
               d.name as department_name, t.name as team_name, l.name as location_name
        FROM users u
        LEFT JOIN departments d ON u.department_id = d.id
@@ -105,6 +108,8 @@ export async function authenticateUser(email: string, password: string): Promise
         department: user.department_name,
         team: user.team_name,
         location: user.location_name,
+        isDepartmentManager: user.is_department_manager || false,
+        isTeamManager: user.is_team_manager || false,
         status: user.status,
       };
     }
@@ -124,6 +129,8 @@ export async function authenticateUser(email: string, password: string): Promise
       department: user.department_name,
       team: user.team_name,
       location: user.location_name,
+      isDepartmentManager: user.is_department_manager || false,
+      isTeamManager: user.is_team_manager || false,
       status: user.status,
     };
   } catch (error) {
@@ -140,6 +147,7 @@ export async function getUserById(userId: string): Promise<AuthUser | null> {
     const result = await query(
       `SELECT u.id, u.email, u.name, u.role, u.organization_id, 
               u.department_id, u.team_id, u.location_id, u.status,
+              u.is_department_manager, u.is_team_manager,
               d.name as department_name, t.name as team_name, l.name as location_name
        FROM users u
        LEFT JOIN departments d ON u.department_id = d.id
@@ -166,6 +174,8 @@ export async function getUserById(userId: string): Promise<AuthUser | null> {
       teamId: user.team_id,
       location: user.location_name,
       locationId: user.location_id,
+      isDepartmentManager: user.is_department_manager || false,
+      isTeamManager: user.is_team_manager || false,
       status: user.status,
     };
   } catch (error) {

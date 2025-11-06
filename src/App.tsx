@@ -14,7 +14,6 @@ import { SurveyPreview } from "@/pages/SurveyPreview"
 import { TakeSurvey } from "@/pages/TakeSurvey"
 import { SurveyResponses } from "@/pages/SurveyResponses"
 import { SurveyTemplates } from "@/pages/SurveyTemplates"
-import { Analytics } from "@/pages/Analytics"
 import { Insights } from "@/pages/Insights"
 import { Settings } from "@/pages/Settings"
 import { Organization } from "@/pages/Organization"
@@ -134,14 +133,6 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <SurveyTemplates />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/analytics"
-        element={
-          <ProtectedRoute>
-            <Analytics />
           </ProtectedRoute>
         }
       />

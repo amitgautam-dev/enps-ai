@@ -21,6 +21,8 @@ export interface User {
   location?: string
   locationId?: string
   tenure?: number
+  isDepartmentManager?: boolean
+  isTeamManager?: boolean
 }
 
 export interface Organization {
@@ -52,6 +54,9 @@ export interface Survey {
   targetTeams?: string[]
   targetLocations?: string[]
   isAnonymous?: boolean
+  createdBy?: string
+  createdByName?: string
+  createdByEmail?: string
   createdAt: string
   updatedAt: string
 }
@@ -178,10 +183,28 @@ export interface DashboardMetrics {
   activeSurveys: number
   atRiskEmployees: number
   departmentBreakdown: DepartmentMetrics[]
+  locationBreakdown?: LocationMetrics[]
+  teamBreakdown?: TeamMetrics[]
 }
 
 export interface DepartmentMetrics {
   department: string
+  enps: number
+  responseRate: number
+  sentimentScore: number
+  responseCount: number
+}
+
+export interface LocationMetrics {
+  location: string
+  enps: number
+  responseRate: number
+  sentimentScore: number
+  responseCount: number
+}
+
+export interface TeamMetrics {
+  team: string
   enps: number
   responseRate: number
   sentimentScore: number
@@ -224,6 +247,18 @@ export interface OrganizationTeam {
   departmentName?: string
   managerId?: string
   managerName?: string
+  totalUsers: number
+  createdAt: string
+}
+
+export interface OrganizationLocation {
+  id: string
+  name: string
+  address?: string
+  city?: string
+  state?: string
+  country?: string
+  postalCode?: string
   totalUsers: number
   createdAt: string
 }

@@ -1,4 +1,4 @@
-import type { User, Organization, Survey, DashboardMetrics, Insight, ENPSScore, OrganizationUser, OrganizationDepartment, OrganizationTeam } from "@/types"
+import type { User, Organization, Survey, DashboardMetrics, Insight, ENPSScore, OrganizationUser, OrganizationDepartment, OrganizationTeam, OrganizationLocation } from "@/types"
 import { SurveyStatus, InsightType } from "@/types"
 
 // Mock Users
@@ -33,6 +33,7 @@ export const mockUsers: Record<string, { user: User; password: string }> = {
       role: "hr",
       organizationId: "org-1",
       department: "Human Resources",
+      isDepartmentManager: true,
     },
     password: "hr123",
   },
@@ -44,6 +45,7 @@ export const mockUsers: Record<string, { user: User; password: string }> = {
       role: "manager",
       organizationId: "org-1",
       department: "Engineering",
+      isTeamManager: true,
     },
     password: "manager123",
   },
@@ -109,6 +111,19 @@ export const mockDashboardMetrics: DashboardMetrics = {
     { department: "Marketing", enps: 52, responseRate: 70, sentimentScore: 0.58, responseCount: 42 },
     { department: "HR", enps: 60, responseRate: 80, sentimentScore: 0.68, responseCount: 32 },
     { department: "Support", enps: 48, responseRate: 65, sentimentScore: 0.55, responseCount: 15 },
+  ],
+  locationBreakdown: [
+    { location: "San Francisco", enps: 62, responseRate: 80, sentimentScore: 0.70, responseCount: 120 },
+    { location: "New York", enps: 55, responseRate: 75, sentimentScore: 0.65, responseCount: 90 },
+    { location: "Austin", enps: 58, responseRate: 78, sentimentScore: 0.68, responseCount: 45 },
+    { location: "Remote", enps: 60, responseRate: 82, sentimentScore: 0.72, responseCount: 78 },
+  ],
+  teamBreakdown: [
+    { team: "Frontend", enps: 68, responseRate: 88, sentimentScore: 0.75, responseCount: 35 },
+    { team: "Backend", enps: 65, responseRate: 85, sentimentScore: 0.72, responseCount: 42 },
+    { team: "DevOps", enps: 58, responseRate: 80, sentimentScore: 0.68, responseCount: 18 },
+    { team: "QA", enps: 55, responseRate: 75, sentimentScore: 0.65, responseCount: 22 },
+    { team: "Product", enps: 62, responseRate: 82, sentimentScore: 0.70, responseCount: 28 },
   ],
 }
 
@@ -370,6 +385,43 @@ export const mockOrganizationTeams: OrganizationTeam[] = [
     managerName: "Michael Chen",
     totalUsers: 2,
     createdAt: new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+]
+
+// Mock Organization Locations
+export const mockOrganizationLocations: OrganizationLocation[] = [
+  {
+    id: "us-west",
+    name: "San Francisco, CA",
+    address: "123 Market Street",
+    city: "San Francisco",
+    state: "California",
+    country: "USA",
+    postalCode: "94105",
+    totalUsers: 5,
+    createdAt: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "us-east",
+    name: "New York, NY",
+    address: "456 Broadway",
+    city: "New York",
+    state: "New York",
+    country: "USA",
+    postalCode: "10013",
+    totalUsers: 2,
+    createdAt: new Date(Date.now() - 200 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "us-central",
+    name: "Austin, TX",
+    address: "789 Congress Avenue",
+    city: "Austin",
+    state: "Texas",
+    country: "USA",
+    postalCode: "78701",
+    totalUsers: 0,
+    createdAt: new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString(),
   },
 ]
 

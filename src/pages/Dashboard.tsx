@@ -4,6 +4,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { TrendingUp, TrendingDown, Users, FileText, Calendar, Eye } from "lucide-react"
 import { ENPSTrendChart } from "@/components/charts/ENPSTrendChart"
 import { DepartmentBreakdown } from "@/components/charts/DepartmentBreakdown"
+import { LocationBreakdown } from "@/components/charts/LocationBreakdown"
+import { TeamBreakdown } from "@/components/charts/TeamBreakdown"
 import { SurveyStatus } from "@/types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -94,29 +96,6 @@ export function Dashboard() {
         </Card>
       </div>
 
-      {/* Charts */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>eNPS Trend</CardTitle>
-            <CardDescription>Employee Net Promoter Score over time</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ENPSTrendChart />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Department Breakdown</CardTitle>
-            <CardDescription>eNPS scores by department</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <DepartmentBreakdown data={metrics?.departmentBreakdown ?? []} />
-          </CardContent>
-        </Card>
-      </div>
-
       {/* Active Surveys */}
       <Card>
         <CardHeader>
@@ -184,6 +163,49 @@ export function Dashboard() {
           )}
         </CardContent>
       </Card>
+
+      {/* Charts */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>eNPS Trend</CardTitle>
+            <CardDescription>Employee Net Promoter Score over time</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ENPSTrendChart />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Department Breakdown</CardTitle>
+            <CardDescription>eNPS scores by department</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DepartmentBreakdown data={metrics?.departmentBreakdown ?? []} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Location Breakdown</CardTitle>
+            <CardDescription>eNPS scores by location</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <LocationBreakdown data={metrics?.locationBreakdown ?? []} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Team Breakdown</CardTitle>
+            <CardDescription>eNPS scores by team</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <TeamBreakdown data={metrics?.teamBreakdown ?? []} />
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }

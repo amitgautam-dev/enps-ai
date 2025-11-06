@@ -1,17 +1,34 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiService } from "@/services/api"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { AlertTriangle, Info, CheckCircle } from "lucide-react"
+import { AlertTriangle, Info, CheckCircle, Sparkles } from "lucide-react"
 import { InsightType } from "@/types"
 import { SentimentAnalysisWidget } from "@/components/insights/SentimentAnalysisWidget"
 import { PredictiveAnalyticsWidget } from "@/components/insights/PredictiveAnalyticsWidget"
 import { AIConsumptionWidget } from "@/components/insights/AIConsumptionWidget"
+import { Button } from "@/components/ui/button"
+import { useAIAccess } from "@/hooks/useAIAccess"
+import { toast } from "sonner"
 
 export function Insights() {
+  const queryClient = useQueryClient();
+  const { hasAccess } = useAIAccess("ai-insights");
+  
   const { data: insights, isLoading } = useQuery({
     queryKey: ["insights"],
     queryFn: () => apiService.getInsights(),
   })
+
+  const generateMutation = useMutation({
+    mutationFn: () => apiService.generateAIInsights(),
+    onSuccess: (data) => {
+      toast.success(data.message || "AI insights generated successfully");
+      queryClient.invalidateQueries({ queryKey: ["insights"] });
+    },
+    onError: (error: any) => {
+      toast.error(error?.message || "Failed to generate AI insights");
+    },
+  });
 
   if (isLoading) {
     return <div>Loading...</div>
@@ -60,6 +77,19 @@ export function Insights() {
       {/* AI-Generated Insights */}
       <div>
         <h2 className="text-xl font-bold text-slate-900 mb-4">AI-Generated Insights</h2>
+        {hasAccess && (
+          <div className="mb-4">
+            <Button
+              size="sm"
+              onClick={() => generateMutation.mutate()}
+              disabled={generateMutation.isPending}
+              className="flex items-center gap-2 bg-gradient-to-r from-purple-100 to-purple-200 hover:from-purple-200 hover:to-purple-300 text-purple-900 border-purple-300"
+            >
+              <Sparkles className="w-4 h-4" />
+              {generateMutation.isPending ? "Generating..." : "Generate Insights"}
+            </Button>
+          </div>
+        )}
         <div className="grid gap-4 md:grid-cols-2">
           {insights?.map((insight) => (
           <Card key={insight.id}>

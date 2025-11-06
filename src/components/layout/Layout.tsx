@@ -12,7 +12,6 @@ import { VortexoCoach } from "@/components/VortexoCoach"
 import {
   LayoutDashboard,
   FileText,
-  BarChart3,
   Lightbulb,
   Settings,
   Building2,
@@ -24,21 +23,6 @@ import { UserRole } from "@/types"
 interface LayoutProps {
   children: ReactNode
 }
-
-// Navigation items that are visible to all users
-const allUsersNavigation = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard },
-  { name: "Participate", href: "/participate", icon: MessageSquare },
-  { name: "Analytics", href: "/analytics", icon: BarChart3 },
-  { name: "AI Insights", href: "/insights", icon: Lightbulb },
-  { name: "Organization", href: "/organization", icon: Building2 },
-  { name: "Settings", href: "/settings", icon: Settings },
-]
-
-// Navigation items only for admin/HR/CEO roles
-const adminOnlyNavigation = [
-  { name: "Surveys", href: "/surveys", icon: FileText },
-]
 
 function LayoutContent({ children }: LayoutProps) {
   const location = useLocation()
@@ -54,27 +38,75 @@ function LayoutContent({ children }: LayoutProps) {
     enabled: isAuthenticated,
   })
 
-  // Determine if user has admin/HR/CEO access
-  const isAdminOrHR = user?.role === UserRole.ADMIN || user?.role === UserRole.HR || user?.role === UserRole.CEO
+  // Helper functions to check access rights
+  const canAccessDashboard = () => {
+    if (!user) return false
+    return (
+      user.role === UserRole.CEO ||
+      user.role === UserRole.ADMIN ||
+      user.role === UserRole.HR ||
+      user.isDepartmentManager ||
+      user.isTeamManager
+    )
+  }
 
-  // Build navigation based on user role
+  const canAccessAIInsights = () => {
+    if (!user) return false
+    return (
+      user.role === UserRole.CEO ||
+      user.role === UserRole.ADMIN ||
+      user.role === UserRole.HR
+    )
+  }
+
+  const canAccessParticipate = () => {
+    // Everyone can access Participate
+    return !!user
+  }
+
+  const canAccessSurveys = () => {
+    if (!user) return false
+    return (
+      user.role === UserRole.CEO ||
+      user.role === UserRole.ADMIN ||
+      user.role === UserRole.HR ||
+      user.isDepartmentManager ||
+      user.isTeamManager
+    )
+  }
+
+  const canAccessOrganization = () => {
+    if (!user) return false
+    return user.role === UserRole.CEO || user.role === UserRole.ADMIN || user.role === UserRole.HR
+  }
+
+  const canAccessSettings = () => {
+    if (!user) return false
+    return user.role === UserRole.CEO || user.role === UserRole.ADMIN
+  }
+
+  // Determine if user can create surveys (CEO/Admin/HR/Department Manager/Team Manager)
+  const canCreateSurvey = () => {
+    if (!user) return false
+    return (
+      user.role === UserRole.CEO ||
+      user.role === UserRole.ADMIN ||
+      user.role === UserRole.HR ||
+      user.isDepartmentManager ||
+      user.isTeamManager
+    )
+  }
+
+  // Build navigation based on user role with specific grouping
+  // Order: Dashboard, AI Insights, --, Participate, --, Surveys (if allowed), --, Organization, Settings
   const navigation = [
-    ...allUsersNavigation,
-    // Insert Surveys before Settings for admin/HR/CEO
-    ...(isAdminOrHR ? adminOnlyNavigation : []),
-  ].sort((a, b) => {
-    // Sort to put Surveys after Analytics but before Organization
-    const order: Record<string, number> = {
-      Dashboard: 1,
-      Participate: 2,
-      Surveys: 3,
-      Analytics: 4,
-      "AI Insights": 5,
-      Organization: 6,
-      Settings: 7,
-    }
-    return (order[a.name] || 99) - (order[b.name] || 99)
-  })
+    ...(canAccessDashboard() ? [{ name: "Dashboard", href: "/", icon: LayoutDashboard, group: 1 }] : []),
+    ...(canAccessAIInsights() ? [{ name: "AI Insights", href: "/insights", icon: Lightbulb, group: 1 }] : []),
+    ...(canAccessParticipate() ? [{ name: "Participate", href: "/participate", icon: MessageSquare, group: 2 }] : []),
+    ...(canAccessSurveys() ? [{ name: "Surveys", href: "/surveys", icon: FileText, group: 3 }] : []),
+    ...(canAccessOrganization() ? [{ name: "Organization", href: "/organization", icon: Building2, group: 4 }] : []),
+    ...(canAccessSettings() ? [{ name: "Settings", href: "/settings", icon: Settings, group: 4 }] : []),
+  ]
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 to-blue-50">
@@ -110,14 +142,14 @@ function LayoutContent({ children }: LayoutProps) {
               {navigation.map((item, index) => {
                 const Icon = item.icon
                 const isActive = location.pathname === item.href
-                const previousGroup = index > 0 ? (index === 4 ? 'settings' : 'main') : 'main'
-                const currentGroup = item.name === 'Settings' ? 'settings' : 'main'
-                const needsSeparator = index > 0 && currentGroup !== previousGroup
-                const isSettings = item.name === 'Settings'
+                const previousGroup = index > 0 ? navigation[index - 1].group : null
+                const currentGroup = item.group
+                const needsSeparator = previousGroup !== null && currentGroup !== previousGroup
+                const isLastItem = index === navigation.length - 1
 
                 return (
                   <div key={item.name}>
-                    {/* Visual separator for Settings */}
+                    {/* Visual separator between groups */}
                     {needsSeparator && (
                       <div className="my-1.5 mx-2">
                         <div className="h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent"></div>
@@ -136,13 +168,13 @@ function LayoutContent({ children }: LayoutProps) {
                       <span className="font-medium">{item.name}</span>
                     </Link>
                     
-                    {/* Visual separator and Create Survey Button - right after Settings (only for admin/HR/CEO) */}
-                    {isSettings && isAdminOrHR && (
+                    {/* Visual separator and Create Survey Button - after last menu item (for CEO/Admin/HR/Department Manager/Team Manager) */}
+                    {isLastItem && canCreateSurvey() && (
                       <>
                         <div className="my-2 mx-2">
                           <div className="h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent"></div>
                         </div>
-                        <div className="mt-3">
+                        <div className="mt-12">
                           <Button 
                             className="w-full justify-start bg-gradient-to-r from-blue-50 to-indigo-100 hover:from-blue-100 hover:to-indigo-200 text-blue-800 border border-blue-200 shadow-md hover:shadow-lg transition-all duration-200 font-medium"
                             onClick={() => {

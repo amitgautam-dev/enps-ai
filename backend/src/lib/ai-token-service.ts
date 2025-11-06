@@ -76,12 +76,75 @@ export class AITokenService {
       paramIndex++;
     }
 
-    const result = await query(
+    // Get overall totals first
+    // If cost_usd is NULL or 0, recalculate from tokens and model
+    const overallResult = await query(
       `SELECT 
         COUNT(*) as total_requests,
-        SUM(total_tokens) as total_tokens,
-        SUM(cost_usd) as total_cost_usd,
-        activity_type
+        COALESCE(SUM(total_tokens), 0) as total_tokens,
+        COALESCE(SUM(
+          CASE 
+            WHEN cost_usd IS NULL OR cost_usd = 0 THEN
+              (prompt_tokens * 
+                CASE model
+                  WHEN 'gpt-4' THEN 0.00003
+                  WHEN 'gpt-4-turbo' THEN 0.00001
+                  WHEN 'gpt-4o-mini' THEN 0.00000015
+                  WHEN 'gpt-3.5-turbo' THEN 0.0000015
+                  WHEN 'gpt-3.5-turbo-16k' THEN 0.000003
+                  ELSE 0.00000015
+                END
+              ) +
+              (completion_tokens * 
+                CASE model
+                  WHEN 'gpt-4' THEN 0.00006
+                  WHEN 'gpt-4-turbo' THEN 0.00003
+                  WHEN 'gpt-4o-mini' THEN 0.0000006
+                  WHEN 'gpt-3.5-turbo' THEN 0.000002
+                  WHEN 'gpt-3.5-turbo-16k' THEN 0.000004
+                  ELSE 0.0000006
+                END
+              )
+            ELSE cost_usd
+          END
+        ), 0) as total_cost_usd
+      FROM ai_token_usage 
+      ${whereClause}`,
+      params
+    );
+
+    // Get breakdown by activity
+    const byActivityResult = await query(
+      `SELECT 
+        activity_type,
+        COUNT(*) as total_requests,
+        COALESCE(SUM(total_tokens), 0) as total_tokens,
+        COALESCE(SUM(
+          CASE 
+            WHEN cost_usd IS NULL OR cost_usd = 0 THEN
+              (prompt_tokens * 
+                CASE model
+                  WHEN 'gpt-4' THEN 0.00003
+                  WHEN 'gpt-4-turbo' THEN 0.00001
+                  WHEN 'gpt-4o-mini' THEN 0.00000015
+                  WHEN 'gpt-3.5-turbo' THEN 0.0000015
+                  WHEN 'gpt-3.5-turbo-16k' THEN 0.000003
+                  ELSE 0.00000015
+                END
+              ) +
+              (completion_tokens * 
+                CASE model
+                  WHEN 'gpt-4' THEN 0.00006
+                  WHEN 'gpt-4-turbo' THEN 0.00003
+                  WHEN 'gpt-4o-mini' THEN 0.0000006
+                  WHEN 'gpt-3.5-turbo' THEN 0.000002
+                  WHEN 'gpt-3.5-turbo-16k' THEN 0.000004
+                  ELSE 0.0000006
+                END
+              )
+            ELSE cost_usd
+          END
+        ), 0) as total_cost_usd
       FROM ai_token_usage 
       ${whereClause}
       GROUP BY activity_type`,
@@ -89,27 +152,22 @@ export class AITokenService {
     );
 
     const stats: TokenUsageStats = {
-      total_requests: 0,
-      total_tokens: 0,
-      total_cost_usd: 0,
+      total_requests: parseInt(overallResult.rows[0]?.total_requests) || 0,
+      total_tokens: parseInt(overallResult.rows[0]?.total_tokens) || 0,
+      total_cost_usd: parseFloat(overallResult.rows[0]?.total_cost_usd) || 0,
       by_activity: {}
     };
 
-    result.rows.forEach(row => {
+    byActivityResult.rows.forEach(row => {
       const requests = parseInt(row.total_requests) || 0;
       const tokens = parseInt(row.total_tokens) || 0;
       const cost = parseFloat(row.total_cost_usd) || 0;
 
-      stats.total_requests += requests;
-      stats.total_tokens += tokens;
-      stats.total_cost_usd += cost;
-
-      if (!stats.by_activity[row.activity_type]) {
-        stats.by_activity[row.activity_type] = { requests: 0, tokens: 0, cost: 0 };
-      }
-      stats.by_activity[row.activity_type].requests += requests;
-      stats.by_activity[row.activity_type].tokens += tokens;
-      stats.by_activity[row.activity_type].cost += cost;
+      stats.by_activity[row.activity_type] = {
+        requests,
+        tokens,
+        cost
+      };
     });
 
     return stats;
