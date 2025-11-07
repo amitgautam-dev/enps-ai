@@ -43,6 +43,7 @@ export interface Survey {
   sections?: SurveySection[]
   status: SurveyStatus
   scheduledAt?: string
+  startedOn?: string
   endDate?: string
   coverMessage?: string
   coverMedia?: string | { type: 'image' | 'video'; source: 'upload' | 'url' | 'webcam'; url: string }

@@ -141,13 +141,14 @@ class ApiService {
   }
 
   // Surveys
-  async getSurveys(): Promise<Survey[]> {
+  async getSurveys(all?: boolean): Promise<Survey[]> {
     if (USE_MOCK_DATA) {
       await new Promise((resolve) => setTimeout(resolve, 300))
       return mockSurveys
     }
     
-    return this.request("/surveys")
+    const query = all ? "?all=true" : ""
+    return this.request(`/surveys${query}`)
   }
 
   async getSurvey(id: string): Promise<Survey> {

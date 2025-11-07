@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS surveys (
     enps_question VARCHAR(500) NOT NULL,
     status VARCHAR(50) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'scheduled', 'active', 'paused', 'stopped', 'closed')),
     scheduled_at TIMESTAMP WITH TIME ZONE,
+    started_on TIMESTAMP WITH TIME ZONE,
     recurring_frequency VARCHAR(50) CHECK (recurring_frequency IN ('weekly', 'monthly', 'quarterly', 'yearly')),
     recurring_start_date DATE,
     recurring_end_date DATE,

@@ -77,9 +77,13 @@ router.get('/', authenticateToken, extractOrganization, async (req, res) => {
     const params: any[] = [req.organizationId];
     let paramIndex = 2;
 
+    // Check if 'all' query parameter is set to bypass creator filter
+    const includeAll = req.query.all === 'true';
+
     // CEO, HR, and Admin can see all surveys
     // Department Manager and Team Manager can only see surveys they created
-    if (userRole !== 'ceo' && userRole !== 'hr' && userRole !== 'admin') {
+    // Unless 'all=true' parameter is provided, which allows viewing all surveys
+    if (!includeAll && userRole !== 'ceo' && userRole !== 'hr' && userRole !== 'admin') {
       if (isDepartmentManager || isTeamManager) {
         whereClause += ` AND s.created_by = $${paramIndex}`;
         params.push(userId);
@@ -89,7 +93,7 @@ router.get('/', authenticateToken, extractOrganization, async (req, res) => {
 
     const result = await query(
       `SELECT s.id, s.organization_id, s.created_by, s.title, s.description, s.enps_question, 
-              s.status, s.scheduled_at, s.end_date, s.cover_message, s.cover_media, s.thank_you_message,
+              s.status, s.scheduled_at, s.started_on, s.end_date, s.cover_message, s.cover_media, s.thank_you_message,
               s.recurring_frequency, s.recurring_start_date, s.recurring_end_date,
               s.target_all_employees, s.target_departments, s.target_teams, s.target_locations,
               s.is_anonymous, s.created_at, s.updated_at,
@@ -145,6 +149,7 @@ router.get('/', authenticateToken, extractOrganization, async (req, res) => {
           coverMessage: survey.cover_message,
           thankYouMessage: survey.thank_you_message,
           scheduledAt: survey.scheduled_at,
+          startedOn: survey.started_on,
           endDate: survey.end_date,
           createdAt: survey.created_at,
           updatedAt: survey.updated_at,
@@ -294,7 +299,7 @@ router.get('/:id', authenticateToken, extractOrganization, async (req, res) => {
 
     const result = await query(
       `SELECT s.id, s.organization_id, s.created_by, s.title, s.description, s.enps_question, 
-              s.status, s.scheduled_at, s.end_date, s.cover_message, s.cover_media, s.thank_you_message,
+              s.status, s.scheduled_at, s.started_on, s.end_date, s.cover_message, s.cover_media, s.thank_you_message,
               s.recurring_frequency, s.recurring_start_date, s.recurring_end_date,
               s.target_all_employees, s.target_departments, s.target_teams, s.target_locations, s.is_anonymous,
               s.created_at, s.updated_at,
@@ -349,6 +354,7 @@ router.get('/:id', authenticateToken, extractOrganization, async (req, res) => {
       coverMedia: survey.cover_media,
       thankYouMessage: survey.thank_you_message,
       scheduledAt: survey.scheduled_at,
+      startedOn: survey.started_on,
       endDate: survey.end_date,
       isAnonymous: survey.is_anonymous,
       targetAllEmployees: survey.target_all_employees,
@@ -711,6 +717,19 @@ router.patch('/:id', authenticateToken, extractOrganization, async (req, res) =>
       updateFields.push(`target_locations = $${paramIndex}`);
       updateValues.push(locValue);
       paramIndex++;
+    }
+
+    // If survey is being started (status changing to 'active'), set started_on
+    if (isStart) {
+      // Check current status to only set started_on if it's not already set
+      const currentSurvey = await query(
+        'SELECT status, started_on FROM surveys WHERE id = $1 AND organization_id = $2',
+        [id, req.organizationId]
+      );
+      
+      if (currentSurvey.rows.length > 0 && !currentSurvey.rows[0].started_on) {
+        updateFields.push(`started_on = CURRENT_TIMESTAMP`);
+      }
     }
 
     console.log('Update fields:', updateFields);

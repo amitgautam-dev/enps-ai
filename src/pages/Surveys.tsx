@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect, useRef } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiService } from "@/services/api"
 import { SurveyStatus, UserRole } from "@/types"
@@ -27,15 +27,29 @@ export function Surveys() {
   const [searchQuery, setSearchQuery] = useState("")
   const [anonymousFilter, setAnonymousFilter] = useState<string>("all")
   const [timelineFilter, setTimelineFilter] = useState<string>("all")
-  // Check if user is admin, CEO, or HR
-  const isAdminOrCEOOrHR = user?.role === UserRole.ADMIN || user?.role === UserRole.CEO || user?.role === UserRole.HR
-  // Default createdByFilter to logged-in user for CEO/Admin/HR, otherwise "all"
-  const [createdByFilter, setCreatedByFilter] = useState<string>(isAdminOrCEOOrHR && user?.id ? user.id : "all")
+  const [createdByFilter, setCreatedByFilter] = useState<string>("all")
   const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false)
   const [selectedSurveyForAssignment, setSelectedSurveyForAssignment] = useState<any>(null)
+  // Track if we've initialized the filter to avoid re-running
+  const hasInitializedFilter = useRef(false)
+  
+  // Check if user is admin, CEO, or HR (memoized to prevent hook order issues)
+  const isAdminOrCEOOrHR = useMemo(() => {
+    return user?.role === UserRole.ADMIN || user?.role === UserRole.CEO || user?.role === UserRole.HR
+  }, [user?.role])
   
   // Check if user is Department Manager or Team Manager
-  const isDepartmentOrTeamManager = user?.isDepartmentManager || user?.isTeamManager
+  const isDepartmentOrTeamManager = useMemo(() => {
+    return user?.isDepartmentManager || user?.isTeamManager
+  }, [user?.isDepartmentManager, user?.isTeamManager])
+
+  // Default createdByFilter to logged-in user for CEO/Admin/HR when user is available
+  useEffect(() => {
+    if (!hasInitializedFilter.current && isAdminOrCEOOrHR && user?.id) {
+      setCreatedByFilter(user.id)
+      hasInitializedFilter.current = true
+    }
+  }, [isAdminOrCEOOrHR, user?.id])
 
   // Helper function to check if user can edit/delete a survey
   const canEditOrDeleteSurvey = (survey: any) => {
@@ -331,7 +345,9 @@ export function Surveys() {
 
   // Get unique creators from surveys for the filter dropdown
   const uniqueCreators = useMemo(() => {
-    if (!surveys || !organizationUsers) return []
+    // Always return an array to maintain consistent hook behavior
+    if (!surveys || !isAdminOrCEOOrHR) return []
+    if (!organizationUsers || organizationUsers.length === 0) return []
     
     const creatorIds = new Set(surveys.map((s: any) => s.createdBy).filter(Boolean))
     return Array.from(creatorIds)
@@ -347,7 +363,7 @@ export function Surveys() {
       })
       .filter(Boolean)
       .sort((a: any, b: any) => a.name.localeCompare(b.name))
-  }, [surveys, organizationUsers])
+  }, [surveys, organizationUsers, isAdminOrCEOOrHR])
 
   // Filter surveys based on search query, anonymous status, timeline, and created by
   const filteredSurveys = surveys?.filter((survey) => {
@@ -492,12 +508,9 @@ export function Surveys() {
                     <SelectItem value="all">All Creators</SelectItem>
                     {uniqueCreators.map((creator: any) => (
                       <SelectItem key={creator.id} value={creator.id}>
-                        <div className="flex flex-col">
-                          <span className="font-medium">{creator.name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {creator.role}
-                          </span>
-                        </div>
+                        <span className="font-medium">
+                          {creator.id === user?.id ? 'My' : creator.name} ({creator.role})
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -882,7 +895,10 @@ function SurveyCardWithStats({
                       Preview
                     </Link>
                   </Button>
-                  {survey.status === SurveyStatus.CLOSED ? (
+                  {survey.status === SurveyStatus.CLOSED || 
+                   survey.status === SurveyStatus.ACTIVE || 
+                   survey.status === SurveyStatus.PAUSED || 
+                   survey.status === SurveyStatus.STOPPED ? (
                     <Button 
                       variant="outline" 
                       size="sm" 
@@ -922,7 +938,12 @@ function SurveyCardWithStats({
                       variant="outline"
                       size="sm"
                       onClick={() => deleteMutation.mutate(survey.id)}
-                      disabled={survey.status === SurveyStatus.CLOSED}
+                      disabled={
+                        survey.status === SurveyStatus.CLOSED ||
+                        survey.status === SurveyStatus.ACTIVE ||
+                        survey.status === SurveyStatus.PAUSED ||
+                        survey.status === SurveyStatus.STOPPED
+                      }
                     >
                       <Trash2 className="mr-2 h-4 w-4" />
                       Delete
