@@ -48,30 +48,32 @@ export function TakeSurvey() {
     enabled: !!surveyId,
   })
 
-  const { data: draftResponse, isLoading: draftLoading } = useQuery({
+  const { data: draftResponse, isLoading: draftLoading, isError: draftError } = useQuery({
     queryKey: ["survey-draft", surveyId],
     queryFn: () => apiService.getDraftResponse(surveyId!),
     enabled: !!surveyId,
     retry: false,
-    onError: () => {
-      // No draft exists, which is fine
-      setHasLoadedDraft(true)
-    },
-    onSuccess: (data) => {
-      if (data && !hasLoadedDraft) {
-        // Load draft data
-        setResponseData({
-          enpsScore: data.enpsScore || undefined,
-          sectionEnpsScores: {},
-          answers: data.answers || [],
-        })
-        setHasLoadedDraft(true)
-        toast.info("Resuming from saved draft")
-      } else {
-        setHasLoadedDraft(true)
-      }
-    },
   })
+
+  useEffect(() => {
+    if (hasLoadedDraft) return
+
+    if (draftResponse) {
+      setResponseData({
+        enpsScore: draftResponse.enpsScore || undefined,
+        sectionEnpsScores: {},
+        answers: draftResponse.answers || [],
+      })
+      setHasLoadedDraft(true)
+      toast.info("Resuming from saved draft")
+      return
+    }
+
+    if (draftError) {
+      // No draft exists, which is fine.
+      setHasLoadedDraft(true)
+    }
+  }, [draftResponse, draftError, hasLoadedDraft])
 
   const saveDraftMutation = useMutation({
     mutationFn: (data: {

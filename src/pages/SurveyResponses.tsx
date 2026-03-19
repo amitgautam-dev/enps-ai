@@ -67,13 +67,13 @@ export function SurveyResponses() {
 
   const { data: responses, isLoading: responsesLoading } = useQuery({
     queryKey: ["survey-responses", surveyId],
-    queryFn: () => apiService.getSurveyResponses(surveyId!) as Promise<SurveyResponse[]>,
+    queryFn: () => apiService.getSurveyResponses(surveyId!) as unknown as Promise<SurveyResponse[]>,
     enabled: !!surveyId,
   })
 
   // Get unique departments for filter
-  const departments = Array.from(
-    new Set(responses?.map((r) => r.department_name).filter(Boolean) || [])
+  const departments: string[] = Array.from(
+    new Set((responses?.map((r) => r.department_name).filter((dept): dept is string => Boolean(dept))) || [])
   ).sort()
 
   // Filter responses
@@ -733,7 +733,7 @@ export function SurveyResponses() {
                       </div>
                     </div>
                     <Label className="text-slate-700 font-semibold mb-2 block pr-8">
-                      {survey.enpsQuestion || survey.enps_question || "eNPS Question"}
+                      {survey.enpsQuestion || (survey as any).enps_question || "eNPS Question"}
                     </Label>
                     <div className="flex items-center gap-3">
                       <Badge

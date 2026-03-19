@@ -125,13 +125,13 @@ export function SurveyPreview() {
                     </div>
                     
                     {/* Section eNPS Question */}
-                    {(section.enpsQuestion || section.enps_question) && (
+                    {(section.enpsQuestion || (section as any).enps_question) && (
                       <div className="space-y-2 p-4 bg-blue-50 rounded-lg border border-blue-200">
                         <div className="flex items-center gap-2">
                           <h4 className="text-base font-semibold text-slate-900">eNPS Question</h4>
                           <span className="text-xs text-slate-500 bg-white px-2 py-0.5 rounded">Required</span>
                         </div>
-                        <p className="text-sm text-slate-700">{section.enpsQuestion || section.enps_question}</p>
+                        <p className="text-sm text-slate-700">{section.enpsQuestion || (section as any).enps_question}</p>
                         <div className="bg-white p-2 rounded border border-blue-100">
                           <p className="text-xs text-slate-600">Scale: 0-10 (0 = Not at all likely, 10 = Extremely likely)</p>
                         </div>
@@ -187,7 +187,7 @@ export function SurveyPreview() {
                       <p className="text-sm text-slate-500 italic">No questions in this section</p>
                     )}
                     
-                    {sectionIndex < survey.sections.length - 1 && <Separator className="my-6" />}
+                    {sectionIndex < (survey.sections?.length ?? 0) - 1 && <Separator className="my-6" />}
                   </div>
                 ))}
               </>

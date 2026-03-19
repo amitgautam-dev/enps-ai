@@ -36,9 +36,11 @@ export interface Organization {
 export interface Survey {
   id: string
   organizationId: string
+  organization_id?: string
   title: string
   description?: string
   enpsQuestion: string
+  enps_question?: string
   customQuestions?: CustomQuestion[]
   sections?: SurveySection[]
   status: SurveyStatus
@@ -65,9 +67,11 @@ export interface Survey {
 export interface SurveySection {
   id: string
   surveyId: string
+  survey_id?: string
   title: string
   description?: string
   enpsQuestion?: string
+  enps_question?: string
   enpsQuestionId?: string // UUID of the custom_question entry for section eNPS
   orderIndex: number
   questions: CustomQuestion[]
@@ -219,10 +223,16 @@ export interface OrganizationUser {
   email: string
   role: UserRole
   department?: string
+  departmentId?: string
+  department_id?: string
   departmentName?: string
   team?: string
+  teamId?: string
+  team_id?: string
   teamName?: string
   location?: string
+  locationId?: string
+  location_id?: string
   locationName?: string
   profilePicture?: string
   isDepartmentManager?: boolean
@@ -245,6 +255,7 @@ export interface OrganizationTeam {
   name: string
   description?: string
   departmentId?: string
+  department_id?: string
   departmentName?: string
   managerId?: string
   managerName?: string

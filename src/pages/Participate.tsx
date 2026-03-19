@@ -46,8 +46,8 @@ export function Participate() {
     }
 
     // CEO and Admin can see all surveys
-    const isCEO = user.role === UserRole.CEO || user.role === 'ceo'
-    const isAdmin = user.role === UserRole.ADMIN || user.role === 'admin'
+    const isCEO = user.role === UserRole.CEO
+    const isAdmin = user.role === UserRole.ADMIN
     
     if (isCEO || isAdmin) {
       return true

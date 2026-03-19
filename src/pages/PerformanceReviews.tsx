@@ -134,7 +134,9 @@ export function PerformanceReviews() {
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold">
-                      {dashboardData?.stats?.total ?? dashboardData?.allReviews?.length ?? dashboardData?.pendingReviews?.length + dashboardData?.completedReviews?.length ?? 0}
+                      {dashboardData?.stats?.total
+                        ?? dashboardData?.allReviews?.length
+                        ?? ((dashboardData?.pendingReviews?.length ?? 0) + (dashboardData?.completedReviews?.length ?? 0))}
                     </div>
                   </CardContent>
                 </Card>

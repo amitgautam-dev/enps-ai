@@ -42,18 +42,19 @@ export function PerformanceReviewSchedules() {
       return schedules.find((s) => s.id === id)
     },
     enabled: !isNew && !!id,
-    onSuccess: (data) => {
-      if (data) {
-        setEmployeeId(data.employee_id)
-        setTemplateId(data.template_id)
-        setFrequency(data.frequency)
-        setStartDate(data.start_date)
-        setEndDate(data.end_date || "")
-        setReportingManagerId(data.reporting_manager_id || "")
-        setHrManagerId(data.hr_manager_id || "")
-      }
-    },
   })
+
+  useEffect(() => {
+    if (!schedule) return
+
+    setEmployeeId(schedule.employee_id)
+    setTemplateId(schedule.template_id)
+    setFrequency(schedule.frequency)
+    setStartDate(schedule.start_date)
+    setEndDate(schedule.end_date || "")
+    setReportingManagerId(schedule.reporting_manager_id || "")
+    setHrManagerId(schedule.hr_manager_id || "")
+  }, [schedule])
 
   const createMutation = useMutation({
     mutationFn: () =>

@@ -18,6 +18,7 @@ import type {
   PerformanceReviewKRA,
   PerformanceReviewAssessment
 } from "@/types"
+import { SurveyStatus } from "@/types"
 
 import {
   mockUsers,
@@ -211,8 +212,10 @@ class ApiService {
       await new Promise((resolve) => setTimeout(resolve, 400))
       const newSurvey: Survey = {
         id: `survey-${Date.now()}`,
+        organizationId: "mock-org",
         title: surveyData.title,
         description: surveyData.description,
+        enpsQuestion: surveyData.enpsQuestion,
         status: surveyData.status || 'draft',
         scheduledAt: surveyData.scheduledAt,
         createdAt: new Date().toISOString(),
