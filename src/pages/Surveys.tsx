@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react"
+import { useState, useMemo } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiService } from "@/services/api"
 import { SurveyStatus, UserRole } from "@/types"
@@ -30,9 +30,6 @@ export function Surveys() {
   const [createdByFilter, setCreatedByFilter] = useState<string>("all")
   const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false)
   const [selectedSurveyForAssignment, setSelectedSurveyForAssignment] = useState<any>(null)
-  // Track if we've initialized the filter to avoid re-running
-  const hasInitializedFilter = useRef(false)
-  
   // Check if user is admin, CEO, or HR (memoized to prevent hook order issues)
   const isAdminOrCEOOrHR = useMemo(() => {
     return user?.role === UserRole.ADMIN || user?.role === UserRole.CEO || user?.role === UserRole.HR
@@ -42,14 +39,6 @@ export function Surveys() {
   const isDepartmentOrTeamManager = useMemo(() => {
     return user?.isDepartmentManager || user?.isTeamManager
   }, [user?.isDepartmentManager, user?.isTeamManager])
-
-  // Default createdByFilter to logged-in user for CEO/Admin/HR when user is available
-  useEffect(() => {
-    if (!hasInitializedFilter.current && isAdminOrCEOOrHR && user?.id) {
-      setCreatedByFilter(user.id)
-      hasInitializedFilter.current = true
-    }
-  }, [isAdminOrCEOOrHR, user?.id])
 
   // Helper function to check if user can edit/delete a survey
   const canEditOrDeleteSurvey = (survey: any) => {
@@ -195,10 +184,6 @@ export function Surveys() {
       newTitle: cloneTitle.trim(),
       shouldContinueEditing: continueEditing,
     })
-  }
-
-  if (isLoading) {
-    return <div>Loading...</div>
   }
 
   const getStatusBadge = (status: SurveyStatus) => {
@@ -442,6 +427,10 @@ export function Surveys() {
 
     return true;
   }) || [];
+
+  if (isLoading) {
+    return <div>Loading...</div>
+  }
 
   return (
     <div className="space-y-6">

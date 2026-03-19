@@ -9,7 +9,14 @@ import type {
   OrganizationUser,
   OrganizationDepartment,
   OrganizationTeam,
-  OrganizationLocation
+  OrganizationLocation,
+  PerformanceReviewTemplate,
+  PerformanceReviewSchedule,
+  PerformanceReview,
+  PerformanceReviewDashboard,
+  PerformanceReviewReport,
+  PerformanceReviewKRA,
+  PerformanceReviewAssessment
 } from "@/types"
 
 import {
@@ -38,13 +45,17 @@ class ApiService {
     // Use relative URL to go through Vite proxy (works for both localhost and network IP)
     const apiUrl = API_BASE_URL.startsWith('/') ? API_BASE_URL : API_BASE_URL.replace(/^https?:\/\/[^/]+/, '') || '/api';
     
+    // Don't set Content-Type for FormData - browser will set it with boundary
+    const isFormData = options?.body instanceof FormData
+    const headers: HeadersInit = {
+      ...(token && { Authorization: `Bearer ${token}` }),
+      ...(!isFormData && { "Content-Type": "application/json" }),
+      ...options?.headers,
+    }
+    
     const response = await fetch(`${apiUrl}${endpoint}`, {
       ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token && { Authorization: `Bearer ${token}` }),
-        ...options?.headers,
-      },
+      headers,
     })
 
     if (!response.ok) {
@@ -1023,6 +1034,264 @@ class ApiService {
       method: "PATCH",
       body: JSON.stringify(data),
     })
+  }
+
+  // ==================== PERFORMANCE REVIEWS ====================
+
+  // Templates
+  async getPerformanceReviewTemplates(): Promise<PerformanceReviewTemplate[]> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return []
+    }
+    return this.request("/performance-reviews/templates")
+  }
+
+  async getPerformanceReviewTemplate(id: string): Promise<PerformanceReviewTemplate> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      throw new Error("Template not found")
+    }
+    return this.request(`/performance-reviews/templates/${id}`)
+  }
+
+  async createPerformanceReviewTemplate(data: {
+    name: string
+    description?: string
+    kras?: PerformanceReviewKRA[]
+  }): Promise<PerformanceReviewTemplate> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      return {
+        id: `template-${Date.now()}`,
+        organization_id: '',
+        name: data.name,
+        description: data.description,
+        is_active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        kras: data.kras || [],
+      }
+    }
+    return this.request("/performance-reviews/templates", {
+      method: "POST",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updatePerformanceReviewTemplate(id: string, data: {
+    name?: string
+    description?: string
+    is_active?: boolean
+    kras?: PerformanceReviewKRA[]
+  }): Promise<PerformanceReviewTemplate> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return {
+        id,
+        organization_id: '',
+        name: data.name || '',
+        description: data.description,
+        is_active: data.is_active ?? true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        kras: data.kras || [],
+      }
+    }
+    return this.request(`/performance-reviews/templates/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deletePerformanceReviewTemplate(id: string): Promise<void> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return
+    }
+    return this.request(`/performance-reviews/templates/${id}`, {
+      method: "DELETE",
+    })
+  }
+
+  // Schedules
+  async getPerformanceReviewSchedules(): Promise<PerformanceReviewSchedule[]> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return []
+    }
+    return this.request("/performance-reviews/schedules")
+  }
+
+  async createPerformanceReviewSchedule(data: {
+    employee_id: string
+    template_id: string
+    frequency: "monthly" | "quarterly" | "half_yearly" | "annually"
+    start_date: string
+    end_date?: string
+    reporting_manager_id?: string
+    hr_manager_id?: string
+  }): Promise<PerformanceReviewSchedule> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      return {
+        id: `schedule-${Date.now()}`,
+        organization_id: '',
+        employee_id: data.employee_id,
+        template_id: data.template_id,
+        frequency: data.frequency,
+        start_date: data.start_date,
+        end_date: data.end_date,
+        reporting_manager_id: data.reporting_manager_id,
+        hr_manager_id: data.hr_manager_id,
+        is_active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }
+    }
+    return this.request("/performance-reviews/schedules", {
+      method: "POST",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updatePerformanceReviewSchedule(id: string, data: {
+    frequency?: "monthly" | "quarterly" | "half_yearly" | "annually"
+    start_date?: string
+    end_date?: string
+    reporting_manager_id?: string
+    hr_manager_id?: string
+    is_active?: boolean
+  }): Promise<PerformanceReviewSchedule> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return {
+        id,
+        organization_id: '',
+        employee_id: '',
+        template_id: '',
+        frequency: data.frequency || 'quarterly',
+        start_date: data.start_date || '',
+        end_date: data.end_date,
+        reporting_manager_id: data.reporting_manager_id,
+        hr_manager_id: data.hr_manager_id,
+        is_active: data.is_active ?? true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }
+    }
+    return this.request(`/performance-reviews/schedules/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deletePerformanceReviewSchedule(id: string): Promise<void> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return
+    }
+    return this.request(`/performance-reviews/schedules/${id}`, {
+      method: "DELETE",
+    })
+  }
+
+  // Reviews
+  async getPerformanceReviews(): Promise<PerformanceReview[]> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return []
+    }
+    return this.request("/performance-reviews")
+  }
+
+  async getPerformanceReview(id: string): Promise<PerformanceReview> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      throw new Error("Review not found")
+    }
+    return this.request(`/performance-reviews/${id}`)
+  }
+
+  async createPerformanceReview(data: {
+    schedule_id: string
+    review_period_start: string
+    review_period_end: string
+  }): Promise<PerformanceReview> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      return {
+        id: `review-${Date.now()}`,
+        schedule_id: data.schedule_id,
+        organization_id: '',
+        employee_id: '',
+        template_id: '',
+        review_period_start: data.review_period_start,
+        review_period_end: data.review_period_end,
+        status: 'employee_pending' as any,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }
+    }
+    return this.request("/performance-reviews", {
+      method: "POST",
+      body: JSON.stringify(data),
+    })
+  }
+
+  async submitPerformanceReviewAssessment(
+    reviewId: string,
+    data: {
+      assessments: Array<{
+        kpi_id: string
+        score?: number
+        comments?: string
+      }>
+    },
+    evidenceFiles?: File[]
+  ): Promise<{ message: string; status: string }> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      return { message: 'Assessment submitted successfully', status: 'manager_pending' }
+    }
+
+    const formData = new FormData()
+    formData.append('assessments', JSON.stringify(data.assessments))
+    
+    if (evidenceFiles) {
+      evidenceFiles.forEach((file, index) => {
+        formData.append('evidence', file)
+      })
+    }
+
+    return this.request(`/performance-reviews/${reviewId}/assessments`, {
+      method: "POST",
+      body: formData,
+    })
+  }
+
+  // Dashboard
+  async getPerformanceReviewDashboard(role: string): Promise<PerformanceReviewDashboard> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return {
+        pendingReviews: [],
+        completedReviews: [],
+      }
+    }
+    return this.request(`/performance-reviews/dashboard/${role}`)
+  }
+
+  // Reports
+  async getPerformanceReviewReport(employeeId: string): Promise<PerformanceReviewReport> {
+    if (USE_MOCK_DATA) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return {
+        reviews: [],
+        kpiScores: [],
+      }
+    }
+    return this.request(`/performance-reviews/reports/employee/${employeeId}`)
   }
 }
 

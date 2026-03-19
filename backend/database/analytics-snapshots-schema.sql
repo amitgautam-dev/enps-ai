@@ -50,3 +50,4 @@ CREATE TRIGGER update_predictive_snapshots_updated_at
 
 
 
+

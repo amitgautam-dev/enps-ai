@@ -12,6 +12,7 @@ import analyticsRoutes from './routes/analytics';
 import insightsRoutes from './routes/insights';
 import siteAdminRoutes from './routes/site-admin';
 import vortexoCoachRoutes from './routes/vortexo-coach';
+import performanceReviewsRoutes from './routes/performance-reviews';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -40,6 +41,7 @@ app.use('/api/organizations', organizationRoutes); // Alias for compatibility
 app.use('/api/surveys', surveyRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/insights', insightsRoutes);
+app.use('/api/performance-reviews', performanceReviewsRoutes);
 app.use('/api/site-admin', siteAdminRoutes);
 app.use('/api', vortexoCoachRoutes);
 

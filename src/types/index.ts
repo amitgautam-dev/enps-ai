@@ -264,3 +264,147 @@ export interface OrganizationLocation {
   createdAt: string
 }
 
+// Performance Reviews Types
+export interface PerformanceReviewKPI {
+  id: string
+  name: string
+  description?: string
+  weight?: number
+  order_index?: number
+}
+
+export interface PerformanceReviewKRA {
+  id: string
+  name: string
+  description?: string
+  weight?: number
+  order_index?: number
+  kpis: PerformanceReviewKPI[]
+}
+
+export interface PerformanceReviewTemplate {
+  id: string
+  organization_id: string
+  name: string
+  description?: string
+  created_by?: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+  kras?: PerformanceReviewKRA[]
+}
+
+export type ReviewFrequency = "monthly" | "quarterly" | "half_yearly" | "annually"
+
+export interface PerformanceReviewSchedule {
+  id: string
+  organization_id: string
+  employee_id: string
+  template_id: string
+  frequency: ReviewFrequency
+  start_date: string
+  end_date?: string
+  reporting_manager_id?: string
+  hr_manager_id?: string
+  is_active: boolean
+  created_by?: string
+  created_at: string
+  updated_at: string
+  employee_name?: string
+  employee_email?: string
+  template_name?: string
+  reporting_manager_name?: string
+  hr_manager_name?: string
+}
+
+export const PerformanceReviewStatus = {
+  PENDING: "pending",
+  EMPLOYEE_PENDING: "employee_pending",
+  EMPLOYEE_SUBMITTED: "employee_submitted",
+  MANAGER_PENDING: "manager_pending",
+  MANAGER_SUBMITTED: "manager_submitted",
+  HR_PENDING: "hr_pending",
+  HR_SUBMITTED: "hr_submitted",
+  CEO_PENDING: "ceo_pending",
+  CEO_SUBMITTED: "ceo_submitted",
+  COMPLETED: "completed",
+  CANCELLED: "cancelled",
+} as const
+
+export type PerformanceReviewStatus = typeof PerformanceReviewStatus[keyof typeof PerformanceReviewStatus]
+
+export interface PerformanceReviewEvidence {
+  id: string
+  file_name: string
+  file_path: string
+  file_type?: string
+  file_size?: number
+  uploaded_at: string
+}
+
+export interface PerformanceReviewAssessment {
+  id: string
+  review_id: string
+  kpi_id: string
+  assessor_role: "employee" | "manager" | "hr" | "ceo"
+  assessor_id?: string
+  score?: number
+  comments?: string
+  submitted_at?: string
+  kpi_name?: string
+  kpi_description?: string
+  kra_id?: string
+  kra_name?: string
+  evidence?: PerformanceReviewEvidence[]
+}
+
+export interface PerformanceReview {
+  id: string
+  schedule_id: string
+  organization_id: string
+  employee_id: string
+  template_id: string
+  review_period_start: string
+  review_period_end: string
+  status: PerformanceReviewStatus
+  employee_submitted_at?: string
+  manager_submitted_at?: string
+  hr_submitted_at?: string
+  ceo_submitted_at?: string
+  completed_at?: string
+  created_at: string
+  updated_at: string
+  employee_name?: string
+  employee_email?: string
+  template_name?: string
+  reporting_manager_id?: string
+  hr_manager_id?: string
+  assessments?: PerformanceReviewAssessment[]
+}
+
+export interface PerformanceReviewDashboard {
+  pendingReviews?: PerformanceReview[]
+  completedReviews?: PerformanceReview[]
+  allReviews?: PerformanceReview[]
+  stats?: {
+    total: number
+    pending: number
+    completed: number
+  }
+}
+
+export interface PerformanceReviewReport {
+  reviews: PerformanceReview[]
+  kpiScores: Array<{
+    id: string
+    name: string
+    description?: string
+    kra_name?: string
+    avg_employee_score?: number
+    avg_manager_score?: number
+    avg_hr_score?: number
+    avg_ceo_score?: number
+    avg_overall_score?: number
+  }>
+}
+

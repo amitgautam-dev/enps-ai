@@ -18,6 +18,10 @@ import { Insights } from "@/pages/Insights"
 import { Settings } from "@/pages/Settings"
 import { Organization } from "@/pages/Organization"
 import { HelpCenter } from "@/pages/HelpCenter"
+import { PerformanceReviews } from "@/pages/PerformanceReviews"
+import { PerformanceReviewDetail } from "@/pages/PerformanceReviewDetail"
+import { PerformanceReviewTemplates } from "@/pages/PerformanceReviewTemplates"
+import { PerformanceReviewSchedules } from "@/pages/PerformanceReviewSchedules"
 import SiteAdminLogin from "@/pages/SiteAdminLogin"
 import { SiteAdminDashboard } from "@/pages/SiteAdminDashboard"
 import { SiteAdminTenants } from "@/pages/SiteAdminTenants"
@@ -165,6 +169,38 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <HelpCenter />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/performance-reviews"
+        element={
+          <ProtectedRoute>
+            <PerformanceReviews />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/performance-reviews/:id"
+        element={
+          <ProtectedRoute>
+            <PerformanceReviewDetail />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/performance-reviews/templates/:id"
+        element={
+          <ProtectedRoute>
+            <PerformanceReviewTemplates />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/performance-reviews/schedules/:id"
+        element={
+          <ProtectedRoute>
+            <PerformanceReviewSchedules />
           </ProtectedRoute>
         }
       />

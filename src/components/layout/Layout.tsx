@@ -17,6 +17,7 @@ import {
   Building2,
   Plus,
   MessageSquare,
+  ClipboardCheck,
 } from "lucide-react"
 import { UserRole } from "@/types"
 
@@ -85,6 +86,11 @@ function LayoutContent({ children }: LayoutProps) {
     return user.role === UserRole.CEO || user.role === UserRole.ADMIN
   }
 
+  const canAccessPerformanceReviews = () => {
+    // All users can access performance reviews
+    return !!user
+  }
+
   // Determine if user can create surveys (CEO/Admin/HR/Department Manager/Team Manager)
   const canCreateSurvey = () => {
     if (!user) return false
@@ -98,12 +104,13 @@ function LayoutContent({ children }: LayoutProps) {
   }
 
   // Build navigation based on user role with specific grouping
-  // Order: Dashboard, AI Insights, --, Participate, --, Surveys (if allowed), --, Organization, Settings
+  // Order: Dashboard, AI Insights, --, Participate, --, Surveys (if allowed), Performance Reviews, --, Organization, Settings
   const navigation = [
     ...(canAccessDashboard() ? [{ name: "Dashboard", href: "/", icon: LayoutDashboard, group: 1 }] : []),
     ...(canAccessAIInsights() ? [{ name: "AI Insights", href: "/insights", icon: Lightbulb, group: 1 }] : []),
     ...(canAccessParticipate() ? [{ name: "Participate", href: "/participate", icon: MessageSquare, group: 2 }] : []),
     ...(canAccessSurveys() ? [{ name: "Surveys", href: "/surveys", icon: FileText, group: 3 }] : []),
+    ...(canAccessPerformanceReviews() ? [{ name: "Performance Reviews", href: "/performance-reviews", icon: ClipboardCheck, group: 3 }] : []),
     ...(canAccessOrganization() ? [{ name: "Organization", href: "/organization", icon: Building2, group: 4 }] : []),
     ...(canAccessSettings() ? [{ name: "Settings", href: "/settings", icon: Settings, group: 4 }] : []),
   ]
